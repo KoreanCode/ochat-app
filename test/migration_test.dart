@@ -121,7 +121,9 @@ void main() {
           ),
         ),
       );
-      expect(find.text('안녕 @관리자'), findsOneWidget);
+      // 멘션은 강조 칩(WidgetSpan)으로 따로 그려지므로 칩 안의 닉네임을 확인한다.
+      expect(find.text('@관리자'), findsOneWidget);
+      expect(find.text('@admin'), findsNothing);
     },
   );
   testWidgets('attachment draft can be removed before sending', (tester) async {

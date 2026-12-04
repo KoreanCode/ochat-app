@@ -28,7 +28,8 @@ flutter test
 flutter run -d <기기 ID>
 ```
 
-- 작업을 마치기 전에 `flutter analyze`와 `flutter test`를 모두 통과시킨다.
+- Flutter 버전은 3.38.10이다(CI 기준, `.github/workflows/check.yml`).
+- 작업을 마치기 전에 `dart format lib test tool`, `flutter analyze`, `flutter test`를 모두 통과시킨다. CI가 같은 검사를 한다.
 - `tool/verify_local_api.dart`는 임시 QA 서버(`http://127.0.0.1:4107`) 전용 통합 검증이다. 사용자 데이터가 있는 서버(4000 포트 등)에는 테스트 쓰기를 하지 않는다.
 
 ## 구조

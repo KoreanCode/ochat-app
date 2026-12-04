@@ -3,7 +3,12 @@ import '../../../core/design/ochat_design.dart';
 import '../../../core/models/ochat_models.dart';
 
 class MentionText extends StatelessWidget {
-  const MentionText({super.key, required this.text, required this.users, this.maxLines});
+  const MentionText({
+    super.key,
+    required this.text,
+    required this.users,
+    this.maxLines,
+  });
   final int? maxLines;
   final String text;
   final List<OchatUser> users;
@@ -35,8 +40,11 @@ class MentionText extends StatelessWidget {
       start = match.end;
     }
     spans.add(TextSpan(text: text.substring(start)));
-    return Text.rich(TextSpan(children: spans), maxLines: maxLines,
-      overflow: maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis);
+    return Text.rich(
+      TextSpan(children: spans),
+      maxLines: maxLines,
+      overflow: maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
+    );
   }
 }
 
