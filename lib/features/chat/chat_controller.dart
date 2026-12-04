@@ -6,23 +6,36 @@ import '../../core/api/ochat_api.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
 import '../../core/session/session_api.dart';
+import 'channel_directory.dart';
 import 'data/chat_socket.dart';
 import 'data/message_repository.dart';
 import 'domain/message_merge.dart';
 import 'domain/send_tracker.dart';
 
-/// 채팅 화면의 상태(채널 목록, 메시지, 읽음, 전송)를 소유한다.
+/// 보고 있는 채널의 상태(메시지, 읽음, 전송)를 소유한다.
 ///
-/// 실시간 이벤트는 [ChatSocket]이, 서버 조회는 [MessageRepository]가 맡고
-/// 이 클래스는 그 결과를 화면 상태로 합친다.
+/// 채널과 사용자 목록은 [ChannelDirectory]가, 실시간 이벤트는 [ChatSocket]이,
+/// 서버 조회는 [MessageRepository]가 맡고 이 클래스는 그 결과를 화면 상태로
+/// 합친다.
 class ChatController extends ChangeNotifier implements ChatSocketListener {
   ChatController(this.session);
   final OchatSession session;
   late final _messages = MessageRepository(SessionApi(session));
-  List<OchatChannel> channels = const [];
-  List<OchatDmChannel> directChannels = const [];
-  Map<String, int> unreadChannelCounts = const {};
-  Set<String> onlineUsernames = const {};
+  late final directory = ChannelDirectory(
+    session,
+    onChanged: notifyListeners,
+    onError: (message) {
+      error = message;
+      notifyListeners();
+    },
+  );
+  List<OchatChannel> get channels => directory.channels;
+  set channels(List<OchatChannel> value) => directory.channels = value;
+  List<OchatDmChannel> get directChannels => directory.directChannels;
+  Map<String, int> get unreadChannelCounts => directory.unreadCounts;
+  set unreadChannelCounts(Map<String, int> value) =>
+      directory.unreadCounts = value;
+  Set<String> get onlineUsernames => directory.onlineUsernames;
   List<OchatMessage> messages = const [];
   OchatChannel? selectedChannel;
   bool loadingChannels = false;
@@ -39,7 +52,6 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
 
   Timer? _refreshTimer;
   Timer? _unreadRefreshTimer;
-  final Map<String, OchatUser> _usersByUsername = {};
 
   int entryRevision = 0;
   String? entryUnreadMessageId;
@@ -135,7 +147,7 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
 
   bool aiBusy = false;
   OchatMessage? replyingTo;
-  List<OchatUser> get mentionUsers => _usersByUsername.values.toList();
+  List<OchatUser> get mentionUsers => directory.users;
   void replyTo(OchatMessage? message) {
     replyingTo = message;
     notifyListeners();
@@ -156,47 +168,9 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
     _connectSocket();
   }
 
-  Future<void> refreshOnlineUsers() async {
-    final url = session.serverUrl;
-    if (url == null) return;
-    try {
-      onlineUsernames = await session.api.onlineUsernames(url);
-      notifyListeners();
-    } on ApiUnauthorizedException {
-      await session.logout();
-    } catch (_) {
-      error = '서버 연결을 확인해주세요.';
-      notifyListeners();
-    }
-  }
-
-  Future<void> refreshDirectChannels() async {
-    final url = session.serverUrl;
-    if (url == null) return;
-    try {
-      directChannels = await session.api.directChannels(url);
-      notifyListeners();
-    } on ApiUnauthorizedException {
-      await session.logout();
-    } catch (_) {
-      error = '서버 연결을 확인해주세요.';
-      notifyListeners();
-    }
-  }
-
-  Future<void> refreshUnreadChannelCounts() async {
-    final url = session.serverUrl;
-    if (url == null) return;
-    try {
-      unreadChannelCounts = await session.api.unreadChannelCounts(url);
-      notifyListeners();
-    } on ApiUnauthorizedException {
-      await session.logout();
-    } catch (_) {
-      error = '서버 연결을 확인해주세요.';
-      notifyListeners();
-    }
-  }
+  Future<void> refreshOnlineUsers() => directory.refreshOnline();
+  Future<void> refreshDirectChannels() => directory.refreshDirect();
+  Future<void> refreshUnreadChannelCounts() => directory.refreshUnread();
 
   Future<void> selectDirectChannel(OchatDmChannel channel) => selectChannel(
     OchatChannel(
@@ -206,32 +180,26 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
     ),
   );
 
+  /// 채널 목록을 다시 받고, 보던 채널이 없어졌으면 목록으로 돌아간다.
   Future<void> refreshChannels() async {
-    final url = session.serverUrl;
-    if (url == null) return;
+    if (session.serverUrl == null) return;
     loadingChannels = true;
     error = null;
     notifyListeners();
-    try {
-      channels = await session.api.channels(url);
+    if (await directory.refreshChannels()) {
       final previous = selectedChannel;
       final currentId = previous?.id;
       selectedChannel =
-          channels.where((c) => c.id == currentId).firstOrNull ??
-          (directChannels.any((c) => c.id == currentId) ? previous : null);
+          directory.channel(currentId) ??
+          (directory.hasDirect(currentId) ? previous : null);
       if (selectedChannel?.id != currentId) messages = const [];
       if (selectedChannel != null) {
         _socket?.joinChannel(selectedChannel!.id);
         await loadMessages(selectedChannel!);
       }
-    } on ApiUnauthorizedException {
-      await session.logout();
-    } on ApiException catch (exception) {
-      error = exception.message;
-    } finally {
-      loadingChannels = false;
-      notifyListeners();
     }
+    loadingChannels = false;
+    notifyListeners();
   }
 
   Future<void> selectChannel(OchatChannel channel) async {
@@ -309,12 +277,7 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
       await selectChannel(
         OchatChannel(
           id: target.channelId,
-          name:
-              channels
-                  .where((c) => c.id == target.channelId)
-                  .firstOrNull
-                  ?.label ??
-              '채팅',
+          name: directory.channel(target.channelId)?.label ?? '채팅',
         ),
       );
     }
@@ -350,9 +313,7 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
       _readCursors[channel.id] = lastMessageId;
       if (selectedChannel?.id == channel.id &&
           messages.lastOrNull?.id == lastMessageId) {
-        unreadChannelCounts = Map<String, int>.from(unreadChannelCounts)
-          ..remove(channel.id);
-        notifyListeners();
+        directory.clearUnread(channel.id);
       }
     } finally {
       _readsInFlight.remove(channel.id);
@@ -382,65 +343,27 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
     }
   }
 
-  Future<List<OchatUser>> participants() async {
-    final url = session.serverUrl;
-    if (url == null) return const [];
-    try {
-      final users = await session.api.users(url);
-      _usersByUsername
-        ..clear()
-        ..addEntries(users.map((user) => MapEntry(user.username, user)));
-      return users;
-    } on ApiUnauthorizedException {
-      await session.logout();
-      return const [];
-    }
-  }
+  Future<List<OchatUser>> participants() => directory.refreshUsers();
 
   Future<void> openDirectMessage(OchatUser user) async {
-    final url = session.serverUrl;
-    if (url == null || user.username == session.user?.username) return;
-    try {
-      final channelId = await session.api.openDirectMessage(url, user.username);
-      await refreshDirectChannels();
-      await selectChannel(
-        OchatChannel(
-          id: channelId,
-          name: user.displayName,
-          displayName: user.displayName,
-        ),
-      );
-    } on ApiUnauthorizedException {
-      await session.logout();
-    } on ApiException catch (exception) {
-      error = exception.message;
-      notifyListeners();
-    }
+    if (user.username == session.user?.username) return;
+    final channelId = await directory.openDirect(user.username);
+    if (channelId == null) return;
+    await selectChannel(
+      OchatChannel(
+        id: channelId,
+        name: user.displayName,
+        displayName: user.displayName,
+      ),
+    );
   }
 
   Future<bool> createChannel(String name, {bool isPrivate = false}) async {
-    final url = session.serverUrl;
-    if (url == null || name.trim().isEmpty) return false;
-    try {
-      final created = await session.api.createChannel(
-        url,
-        name,
-        isPrivate: isPrivate,
-      );
-      channels = [
-        ...channels.where((channel) => channel.id != created.id),
-        created,
-      ];
-      await selectChannel(created);
-      return true;
-    } on ApiUnauthorizedException {
-      await session.logout();
-      return false;
-    } on ApiException catch (exception) {
-      error = exception.message;
-      notifyListeners();
-      return false;
-    }
+    if (name.trim().isEmpty) return false;
+    final created = await directory.create(name, isPrivate: isPrivate);
+    if (created == null) return false;
+    await selectChannel(created);
+    return true;
   }
 
   bool get canCreateChannels {
@@ -454,8 +377,7 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
 
   OchatMessage _withProfile(OchatMessage message) => message.copyWith(
     authorAvatar:
-        _usersByUsername[message.authorUsername]?.avatar ??
-        message.authorAvatar,
+        directory.avatarOf(message.authorUsername) ?? message.authorAvatar,
   );
 
   Future<void> attachFiles() async {
@@ -721,10 +643,7 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
   void onUnreadChanged() => refreshUnreadChannelCounts();
 
   @override
-  void onOnlineUsers(Set<String> usernames) {
-    onlineUsernames = usernames;
-    notifyListeners();
-  }
+  void onOnlineUsers(Set<String> usernames) => directory.setOnline(usernames);
 
   @override
   Future<void> onProfileUpdated() async {
@@ -757,14 +676,8 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
   }
 
   /// [newIndex]는 옮길 항목을 뺀 뒤의 목록 기준 위치다(onReorderItem과 같다).
-  Future<void> reorderChannels(int oldIndex, int newIndex) async {
-    final reordered = [...channels];
-    final moved = reordered.removeAt(oldIndex);
-    reordered.insert(newIndex, moved);
-    await _messages.reorderChannels([for (final c in reordered) c.id]);
-    channels = reordered;
-    notifyListeners();
-  }
+  Future<void> reorderChannels(int oldIndex, int newIndex) =>
+      directory.reorder(oldIndex, newIndex);
 
   Future<void> editMessage(OchatMessage message, String content) async {
     await _messages.edit(message.id, content);
