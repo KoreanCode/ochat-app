@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/attachment_view.dart';
 import '../../../core/models/ochat_models.dart';
 import '../../../core/design/ochat_design.dart';
 import '../../../core/session/ochat_session.dart';
 import '../../../core/widgets/profile_avatar.dart';
 import 'mention_text.dart';
+import 'message_attachment.dart';
 
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
@@ -140,46 +140,9 @@ class MessageBubble extends StatelessWidget {
                             message.attachments.isNotEmpty) ...[
                           SizedBox(height: OchatSpace.x1),
                           for (final attachment in message.attachments)
-                            InkWell(
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => AttachmentView(
-                                    attachment: attachment,
-                                    session: session!,
-                                  ),
-                                ),
-                              ),
-                              child: Container(
-                                margin: EdgeInsets.only(top: OchatSpace.x1),
-                                padding: EdgeInsets.all(OchatSpace.x2),
-                                decoration: BoxDecoration(
-                                  color: context.colors.surfaceRaised,
-                                  borderRadius: BorderRadius.all(
-                                    OchatRadius.control,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.insert_drive_file_outlined,
-                                      size: 16,
-                                      color: context.colors.secondaryText,
-                                    ),
-                                    SizedBox(width: OchatSpace.x1),
-                                    Flexible(
-                                      child: Text(
-                                        attachment.filename,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: context.colors.primaryText,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                            MessageAttachmentTile(
+                              attachment: attachment,
+                              session: session!,
                             ),
                         ],
                       ],
