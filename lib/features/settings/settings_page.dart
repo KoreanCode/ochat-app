@@ -392,8 +392,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ProfileAvatar(
                 name: user?.displayName ?? 'O',
                 imageUrl: user?.avatar,
-                serverUrl: widget.session.serverUrl,
-                sessionCookie: widget.session.api.cookie,
+                session: widget.session,
                 size: 84,
               ),
               Positioned(

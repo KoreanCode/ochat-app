@@ -1,20 +1,18 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:file_saver/file_saver.dart';
 import '../models/ochat_models.dart';
+import '../session/ochat_session.dart';
 import 'action_dialogs.dart';
 
 class AttachmentView extends StatefulWidget {
   const AttachmentView({
     super.key,
     required this.attachment,
-    required this.serverUrl,
-    this.cookie,
+    required this.session,
   });
   final OchatAttachment attachment;
-  final String serverUrl;
-  final String? cookie;
+  final OchatSession session;
   @override
   State<AttachmentView> createState() => _AttachmentViewState();
 }
@@ -30,17 +28,16 @@ class _AttachmentViewState extends State<AttachmentView> {
 
   Future<void> load() async {
     try {
-      final uri = Uri.parse(widget.serverUrl).resolve(widget.attachment.url);
-      final response = await http.get(
-        uri,
-        headers: {
-          if (widget.cookie != null &&
-              uri.origin == Uri.parse(widget.serverUrl).origin)
-            'Cookie': widget.cookie!,
-        },
+      final url = widget.attachment.url;
+      final loaded = Uint8List.fromList(
+        await widget.session.api.download(
+          widget.session.serverUrl ?? '',
+          url.startsWith('http://') || url.startsWith('https://')
+              ? url
+              : '/${url.replaceFirst(RegExp(r'^/+'), '')}',
+        ),
       );
-      if (response.statusCode != 200) throw Exception();
-      if (mounted) setState(() => bytes = response.bodyBytes);
+      if (mounted) setState(() => bytes = loaded);
     } catch (_) {
       if (mounted) setState(() => error = '첨부 파일을 불러오지 못했습니다.');
     }

@@ -483,8 +483,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                               leading: ProfileAvatar(
                                 name: user.displayName,
                                 imageUrl: user.avatar,
-                                serverUrl: widget.session.serverUrl,
-                                sessionCookie: widget.session.api.cookie,
+                                session: widget.session,
                               ),
                               onTap: () async {
                                 try {
@@ -502,9 +501,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                                           ProfileAvatar(
                                             name: user.displayName,
                                             imageUrl: avatar,
-                                            serverUrl: widget.session.serverUrl,
-                                            sessionCookie:
-                                                widget.session.api.cookie,
+                                            session: widget.session,
                                             size: 96,
                                           ),
                                           const SizedBox(height: 16),

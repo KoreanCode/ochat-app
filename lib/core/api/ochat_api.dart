@@ -256,12 +256,43 @@ class OchatApi {
     _throwForResponse(response, '즐겨찾기를 변경하지 못했습니다.');
   }
 
-  Future<void> deleteDriveFile(String serverUrl, String id) async {
-    final response = await _client.delete(
-      Uri.parse('$serverUrl/api/drive/files/${Uri.encodeComponent(id)}'),
-      headers: headers,
+  /// 인증이 필요한 파일 본문을 받는다.
+  ///
+  /// [urlOrPath]가 이 서버의 주소나 경로이면 그대로 쓰고, 다른 서버 주소이거나
+  /// 비어 있으면 [fallbackPath]를 쓴다. 쿠키는 이 서버로 가는 요청에만 붙인다.
+  Future<List<int>> download(
+    String serverUrl,
+    String urlOrPath, {
+    String? fallbackPath,
+  }) async {
+    final base = Uri.parse(serverUrl);
+    Uri? target;
+    if (urlOrPath.startsWith('/')) {
+      target = Uri.parse('$serverUrl$urlOrPath');
+    } else if (urlOrPath.isNotEmpty) {
+      final parsed = Uri.tryParse(urlOrPath);
+      if (parsed != null && parsed.hasScheme && parsed.origin == base.origin) {
+        target = parsed;
+      } else if (parsed != null && parsed.hasScheme && fallbackPath == null) {
+        target = parsed;
+      }
+    }
+    target ??= fallbackPath == null
+        ? null
+        : Uri.parse('$serverUrl$fallbackPath');
+    if (target == null) throw const ApiException('파일 주소가 올바르지 않습니다.');
+    final sameServer = target.origin == base.origin;
+    final response = await _client.get(
+      target,
+      headers: {if (sameServer && cookie != null) 'Cookie': cookie!},
     );
-    _throwForResponse(response, '파일을 삭제하지 못했습니다.');
+    if (sameServer && response.statusCode == 401) {
+      throw ApiUnauthorizedException();
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const ApiException('파일을 다운로드하지 못했습니다.');
+    }
+    return response.bodyBytes;
   }
 
   Future<http.Response> _todoResponse(

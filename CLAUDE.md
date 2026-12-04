@@ -55,8 +55,9 @@ docs/                        설계와 진행 기록
 목표는 `View → ViewModel(Riverpod) → Repository → OchatApi → Dio`이다. 상세는 `docs/FLUTTER_ARCHITECTURE_PLAN.md`에 있다.
 
 - **적용 완료**: 할 일(`features/todo`), 알림과 출결(`features/activity`). 새 기능과 전환 작업은 `features/activity`의 `domain`, `data`, `presentation` 구성을 본보기로 삼는다.
-- **미적용**: 나머지 화면은 `StatefulWidget` + `setState`로 `session.api.request()`를 직접 호출한다. 채팅은 `ChatController`(ChangeNotifier)가 소켓, 채널, 메시지, 읽음, 전송을 모두 소유한다.
-- **임시 구조**: `DioHttpClient`는 `http.BaseClient`를 흉내 내는 어댑터다. 아바타, 첨부 보기, 파일 다운로드는 `http.get`을 따로 호출한다.
+- **부분 적용**: 관리자와 서버 상태는 ViewModel까지 전환했다. 채널 설정, 검색, 공유, 파일함은 서버 호출만 Repository로 옮겼고 화면 상태는 아직 `setState`다.
+- **미적용**: 일정, 홈, 설정 화면과 채팅. 채팅은 `ChatController`(ChangeNotifier)가 소켓, 채널, 메시지, 읽음, 전송을 모두 소유한다.
+- **임시 구조**: `DioHttpClient`는 `http.BaseClient`를 흉내 내는 어댑터다. 파일 본문은 `OchatApi.download`로 받는다(같은 서버에만 쿠키를 붙인다).
 
 코드를 고칠 때의 규칙:
 

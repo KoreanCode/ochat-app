@@ -243,8 +243,7 @@ class _ChatPageState extends State<ChatPage> {
                               compact: widget.session.compact,
                               showTimestamp: showTimestamp,
                               showIdentity: showIdentity,
-                              serverUrl: widget.session.serverUrl,
-                              sessionCookie: widget.session.api.cookie,
+                              session: widget.session,
                             ),
                           ),
                         ],
@@ -347,8 +346,7 @@ class _ChatPageState extends State<ChatPage> {
                           MaterialPageRoute<void>(
                             builder: (_) => AttachmentView(
                               attachment: file,
-                              serverUrl: widget.session.serverUrl!,
-                              cookie: widget.session.api.cookie,
+                              session: widget.session,
                             ),
                           ),
                         ),
@@ -909,8 +907,7 @@ class _MessageBubble extends StatelessWidget {
     required this.showTimestamp,
     required this.showIdentity,
     this.compact = false,
-    this.serverUrl,
-    this.sessionCookie,
+    this.session,
     this.reply,
     this.onOpenReply,
     this.mentionUsers = const [],
@@ -926,8 +923,7 @@ class _MessageBubble extends StatelessWidget {
   final bool showTimestamp;
   final bool showIdentity;
   final bool compact;
-  final String? serverUrl;
-  final String? sessionCookie;
+  final OchatSession? session;
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(
@@ -943,8 +939,7 @@ class _MessageBubble extends StatelessWidget {
           ProfileAvatar(
             name: message.authorDisplayName,
             imageUrl: message.authorAvatar,
-            serverUrl: serverUrl,
-            sessionCookie: sessionCookie,
+            session: session,
             backgroundColor: context.colors.subtle,
           ),
         if (!isMine && !showIdentity) SizedBox(width: 38),
@@ -1043,8 +1038,7 @@ class _MessageBubble extends StatelessWidget {
                                 MaterialPageRoute<void>(
                                   builder: (_) => AttachmentView(
                                     attachment: attachment,
-                                    serverUrl: serverUrl!,
-                                    cookie: sessionCookie,
+                                    session: session!,
                                   ),
                                 ),
                               ),
@@ -1101,8 +1095,7 @@ class _MessageBubble extends StatelessWidget {
           ProfileAvatar(
             name: currentUser?.displayName ?? message.authorDisplayName,
             imageUrl: currentUser?.avatar ?? message.authorAvatar,
-            serverUrl: serverUrl,
-            sessionCookie: sessionCookie,
+            session: session,
             backgroundColor: context.colors.ownMessage,
           ),
       ],

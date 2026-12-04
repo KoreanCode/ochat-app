@@ -43,6 +43,44 @@ Map<String, dynamic> body(List<int> bytes) =>
     jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
 
 void main() {
+  test('download sends the cookie only to the session server', () async {
+    final adapter = StubAdapter(
+      (options, bytes) async => ResponseBody.fromBytes(
+        Uint8List.fromList([1, 2, 3]),
+        options.path.contains('missing') ? 404 : 200,
+      ),
+    );
+    final api = OchatApi(dio: Dio()..httpClientAdapter = adapter)
+      ..cookie = 'connect.sid=test';
+    addTearDown(api.dispose);
+    const server = 'https://example.com';
+
+    expect(await api.download(server, '/api/files/a'), [1, 2, 3]);
+    expect(adapter.calls.last.uri.toString(), '$server/api/files/a');
+    expect(adapter.calls.last.headers['cookie'], 'connect.sid=test');
+
+    // 다른 서버 주소는 대체 경로가 있으면 그쪽으로 받는다.
+    await api.download(
+      server,
+      'https://cdn.other.com/a.png',
+      fallbackPath: '/api/drive/files/a/download',
+    );
+    expect(
+      adapter.calls.last.uri.toString(),
+      '$server/api/drive/files/a/download',
+    );
+
+    // 대체 경로가 없으면 쿠키 없이 그 주소에서 받는다.
+    await api.download(server, 'https://cdn.other.com/a.png');
+    expect(adapter.calls.last.uri.host, 'cdn.other.com');
+    expect(adapter.calls.last.headers.containsKey('cookie'), isFalse);
+
+    await expectLater(
+      api.download(server, '/missing'),
+      throwsA(isA<ApiException>()),
+    );
+    await expectLater(api.download(server, ''), throwsA(isA<ApiException>()));
+  });
   test('login explicitly selects mobile session lifetime', () async {
     final adapter = StubAdapter(
       (options, bytes) async => response({

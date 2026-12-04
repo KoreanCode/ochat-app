@@ -2,24 +2,23 @@ import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-
 import '../design/ochat_design.dart';
+import '../session/ochat_session.dart';
 
 class ProfileAvatar extends StatefulWidget {
   const ProfileAvatar({
     super.key,
     required this.name,
     this.imageUrl,
-    this.serverUrl,
-    this.sessionCookie,
+    this.session,
     this.backgroundColor,
     this.size = 38,
   });
   final String name;
   final String? imageUrl;
-  final String? serverUrl;
-  final String? sessionCookie;
+
+  /// 서버에 저장된 사진을 받을 때 쓰는 세션. data URL만 쓰면 없어도 된다.
+  final OchatSession? session;
   final Color? backgroundColor;
   final double size;
   @override
@@ -40,8 +39,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   void didUpdateWidget(covariant ProfileAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageUrl != widget.imageUrl ||
-        oldWidget.serverUrl != widget.serverUrl ||
-        oldWidget.sessionCookie != widget.sessionCookie) {
+        oldWidget.session != widget.session) {
       _image = _loadImage();
     }
   }
@@ -58,26 +56,24 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         return null;
       }
     }
-    final baseUrl = (widget.serverUrl ?? '').replaceFirst(RegExp(r'/+$'), '');
-    final url = rawUrl.startsWith('http://') || rawUrl.startsWith('https://')
-        ? rawUrl
-        : '$baseUrl/${rawUrl.replaceFirst(RegExp(r'^/+'), '')}';
-    if (url.isEmpty) return null;
-    final cacheKey = '$url|${widget.sessionCookie ?? ''}';
+    final session = widget.session;
+    final serverUrl = session?.serverUrl;
+    if (session == null || serverUrl == null || serverUrl.isEmpty) return null;
+    final cacheKey = '$serverUrl|$rawUrl|${session.api.cookie ?? ''}';
     if (_cache.containsKey(cacheKey)) return _cache[cacheKey];
     try {
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {
-          if (widget.sessionCookie != null &&
-              Uri.parse(url).origin == Uri.tryParse(baseUrl)?.origin)
-            'Cookie': widget.sessionCookie!,
-        },
+      final bytes = Uint8List.fromList(
+        await session.api.download(
+          serverUrl,
+          rawUrl.startsWith('http://') || rawUrl.startsWith('https://')
+              ? rawUrl
+              : '/${rawUrl.replaceFirst(RegExp(r'^/+'), '')}',
+        ),
       );
-      if (response.statusCode < 200 || response.statusCode >= 300) return null;
-      _cache[cacheKey] = response.bodyBytes;
-      return response.bodyBytes;
+      _cache[cacheKey] = bytes;
+      return bytes;
     } catch (_) {
+      // 사진을 못 받으면 이름 첫 글자를 보여 준다.
       return null;
     }
   }

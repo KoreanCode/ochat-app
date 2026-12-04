@@ -6,13 +6,14 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/api/ochat_api.dart';
 import '../../core/design/ochat_design.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
+import '../../core/session/session_api.dart';
+import 'data/drive_repository.dart';
 
 class FilesPage extends StatefulWidget {
   const FilesPage({
@@ -28,6 +29,7 @@ class FilesPage extends StatefulWidget {
 }
 
 class _FilesPageState extends State<FilesPage> {
+  late final _drive = DriveRepository(SessionApi(widget.session));
   List<OchatDriveFolder> _folders = [];
   List<OchatDriveFile> _files = [];
   bool _loading = true, _uploading = false;
@@ -48,32 +50,11 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   Future<void> _load() async {
-    final url = widget.session.serverUrl;
-    if (url == null) return;
+    if (widget.session.serverUrl == null) return;
     final requestId = ++_requestId;
     setState(() => _loading = true);
     try {
-      if (_folderId == null && _view == 'folder' && _query.isEmpty) {
-        final home = await widget.session.api.request(url, '/api/drive/home');
-        if (mounted && requestId == _requestId) {
-          setState(() {
-            _folders = (home['rootFolders'] as List? ?? [])
-                .map(
-                  (v) =>
-                      OchatDriveFolder.fromJson(Map<String, dynamic>.from(v)),
-                )
-                .toList();
-            _files = (home['rootFiles'] as List? ?? [])
-                .map(
-                  (v) => OchatDriveFile.fromJson(Map<String, dynamic>.from(v)),
-                )
-                .toList();
-          });
-        }
-        return;
-      }
-      final data = await widget.session.api.driveBrowse(
-        url,
+      final data = await _drive.browse(
         folderId: _folderId,
         view: _view,
         query: _query,
@@ -108,11 +89,7 @@ class _FilesPageState extends State<FilesPage> {
     if (files.isEmpty) return;
     setState(() => _uploading = true);
     try {
-      await widget.session.api.uploadDriveFiles(
-        widget.session.serverUrl!,
-        files,
-        folderId: _folderId,
-      );
+      await _drive.upload(files, folderId: _folderId);
       await _load();
     } on ApiException catch (e) {
       if (mounted) {
@@ -127,10 +104,7 @@ class _FilesPageState extends State<FilesPage> {
 
   Future<void> _favorite(OchatDriveFile file) async {
     try {
-      await widget.session.api.toggleDriveFavorite(
-        widget.session.serverUrl!,
-        file,
-      );
+      await _drive.toggleFavorite(file);
       _load();
     } on ApiException catch (e) {
       if (mounted) {
@@ -151,29 +125,8 @@ class _FilesPageState extends State<FilesPage> {
                 user!.username == file.uploadedByUsername));
   }
 
-  String _downloadUrl(OchatDriveFile file) {
-    final url = file.url;
-    if (url != null && url.startsWith('/')) {
-      return '${widget.session.serverUrl}$url';
-    }
-    if (url != null &&
-        Uri.tryParse(url)?.origin ==
-            Uri.parse(widget.session.serverUrl!).origin) {
-      return url;
-    }
-    return '${widget.session.serverUrl}/api/drive/files/${Uri.encodeComponent(file.id)}/download';
-  }
-
-  Future<List<int>> _downloadBytes(OchatDriveFile file) async {
-    final response = await http.get(
-      Uri.parse(_downloadUrl(file)),
-      headers: widget.session.api.headers,
-    );
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException('파일을 다운로드하지 못했습니다.');
-    }
-    return response.bodyBytes;
-  }
+  Future<List<int>> _downloadBytes(OchatDriveFile file) =>
+      _drive.download(file);
 
   String _extension(OchatDriveFile file) {
     final dot = file.filename.lastIndexOf('.');
@@ -243,10 +196,7 @@ class _FilesPageState extends State<FilesPage> {
     );
     if (confirmed != true) return;
     try {
-      await widget.session.api.deleteDriveFile(
-        widget.session.serverUrl!,
-        file.id,
-      );
+      await _drive.trash('file', file.id);
       if (mounted) Navigator.pop(context);
       await _load();
     } on ApiException catch (error) {
@@ -299,23 +249,9 @@ class _FilesPageState extends State<FilesPage> {
 
   Future<void> _bulkMove() async {
     try {
-      final tree = await widget.session.api.request(
-        widget.session.serverUrl!,
-        '/api/drive/folders/tree',
-      );
-      final folders = <Map>[];
-      void collect(dynamic value) {
-        if (value is List) {
-          for (final v in value) {
-            collect(v);
-          }
-        } else if (value is Map) {
-          if (!_selectedFolders.contains(value['id'])) folders.add(value);
-          collect(value['children']);
-        }
-      }
-
-      collect(tree['folders']);
+      final folders = (await _drive.folderTree())
+          .where((folder) => !_selectedFolders.contains(folder.id))
+          .toList();
       if (!mounted) return;
       final target = await showModalBottomSheet<String>(
         context: context,
@@ -329,19 +265,21 @@ class _FilesPageState extends State<FilesPage> {
               ),
               for (final folder in folders)
                 ListTile(
-                  title: Text(folder['name'].toString()),
-                  onTap: () => Navigator.pop(context, folder['id'].toString()),
+                  title: Text(folder.name),
+                  onTap: () => Navigator.pop(context, folder.id),
                 ),
             ],
           ),
         ),
       );
       if (target == null) return;
-      await _mutate('/api/drive/items/move', 'POST', {
-        'fileIds': _selectedFiles.toList(),
-        'folderIds': _selectedFolders.toList(),
-        'targetFolderId': target.isEmpty ? null : target,
-      });
+      await _mutate(
+        () => _drive.move(
+          fileIds: _selectedFiles.toList(),
+          folderIds: _selectedFolders.toList(),
+          targetFolderId: target.isEmpty ? null : target,
+        ),
+      );
       if (mounted) {
         setState(() {
           _selectedFiles.clear();
@@ -360,18 +298,11 @@ class _FilesPageState extends State<FilesPage> {
           SharePage(session: widget.session, type: type, id: id, name: name),
     ),
   );
-  Future<void> _mutate(
-    String path,
-    String method, [
-    Map<String, dynamic>? body,
-  ]) async {
+
+  /// 변경 요청을 보내고 목록을 다시 불러온다.
+  Future<void> _mutate(Future<void> Function() action) async {
     try {
-      await widget.session.api.request(
-        widget.session.serverUrl!,
-        path,
-        method: method,
-        body: body,
-      );
+      await action();
       await _load();
     } catch (e) {
       if (mounted) showFailure(context, e);
@@ -381,10 +312,7 @@ class _FilesPageState extends State<FilesPage> {
   Future<void> _createFolder() async {
     final name = await promptText(context, '폴더 이름');
     if (name != null) {
-      await _mutate('/api/drive/folders', 'POST', {
-        'name': name,
-        'parentId': _folderId,
-      });
+      await _mutate(() => _drive.createFolder(name, parentId: _folderId));
     }
   }
 
@@ -415,45 +343,30 @@ class _FilesPageState extends State<FilesPage> {
       ),
     );
     if (action == null || !mounted) return;
-    final base = '/api/drive/${type}s/${Uri.encodeComponent(id)}';
     if (action == 'share') {
       _sharing(type, id, name);
       return;
     }
     if (action == 'rename') {
       final value = await promptText(context, '이름 변경', initial: name);
-      if (value != null) await _mutate(base, 'PATCH', {'name': value});
+      if (value != null) await _mutate(() => _drive.rename(type, id, value));
     }
     if (mounted &&
         action == 'delete' &&
         await confirmAction(context, '“$name”을 삭제할까요?')) {
-      await _mutate(base, 'DELETE');
+      await _mutate(() => _drive.trash(type, id));
     }
-    if (action == 'restore') await _mutate('$base/restore', 'POST');
+    if (action == 'restore') await _mutate(() => _drive.restore(type, id));
     if (mounted &&
         action == 'permanent' &&
         await confirmAction(context, '“$name”을 영구 삭제할까요? 복구할 수 없습니다.')) {
-      await _mutate('$base/permanent', 'DELETE');
+      await _mutate(() => _drive.deletePermanently(type, id));
     }
     if (action == 'move') {
       try {
-        final tree = await widget.session.api.request(
-          widget.session.serverUrl!,
-          '/api/drive/folders/tree',
-        );
-        final folders = <Map>[];
-        void collect(dynamic value) {
-          if (value is List) {
-            for (final v in value) {
-              collect(v);
-            }
-          } else if (value is Map) {
-            if (value['id'] != id) folders.add(value);
-            collect(value['children']);
-          }
-        }
-
-        collect(tree['folders']);
+        final folders = (await _drive.folderTree())
+            .where((folder) => folder.id != id)
+            .toList();
         if (!mounted) return;
         final target = await showModalBottomSheet<String>(
           context: context,
@@ -465,18 +378,20 @@ class _FilesPageState extends State<FilesPage> {
               ),
               for (final f in folders)
                 ListTile(
-                  title: Text(f['name'].toString()),
-                  onTap: () => Navigator.pop(context, f['id'].toString()),
+                  title: Text(f.name),
+                  onTap: () => Navigator.pop(context, f.id),
                 ),
             ],
           ),
         );
         if (target != null) {
-          await _mutate('/api/drive/items/move', 'POST', {
-            'fileIds': type == 'file' ? [id] : [],
-            'folderIds': type == 'folder' ? [id] : [],
-            'targetFolderId': target.isEmpty ? null : target,
-          });
+          await _mutate(
+            () => _drive.move(
+              fileIds: type == 'file' ? [id] : const [],
+              folderIds: type == 'folder' ? [id] : const [],
+              targetFolderId: target.isEmpty ? null : target,
+            ),
+          );
         }
       } catch (e) {
         if (mounted) showFailure(context, e);
@@ -511,10 +426,12 @@ class _FilesPageState extends State<FilesPage> {
             TextButton(
               onPressed: () async {
                 if (await confirmAction(context, '선택한 항목을 삭제할까요?')) {
-                  await _mutate('/api/drive/items/delete', 'POST', {
-                    'fileIds': _selectedFiles.toList(),
-                    'folderIds': _selectedFolders.toList(),
-                  });
+                  await _mutate(
+                    () => _drive.trashMany(
+                      fileIds: _selectedFiles.toList(),
+                      folderIds: _selectedFolders.toList(),
+                    ),
+                  );
                   if (mounted) {
                     setState(() {
                       _selectedFiles.clear();
@@ -627,7 +544,7 @@ class _FilesPageState extends State<FilesPage> {
               TextButton(
                 onPressed: () async {
                   if (await confirmAction(context, '휴지통을 영구 삭제할까요?')) {
-                    await _mutate('/api/drive/trash', 'DELETE');
+                    await _mutate(_drive.emptyTrash);
                   }
                 },
                 child: Text('비우기'),
