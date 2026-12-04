@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../core/api/ochat_api.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/ochat_design.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
 import '../chat/chat_controller.dart';
+import 'presentation/schedule_view_model.dart';
 
-class ScheduleEditor extends StatefulWidget {
+class ScheduleEditor extends ConsumerStatefulWidget {
   const ScheduleEditor({
     super.key,
     required this.session,
@@ -18,10 +19,11 @@ class ScheduleEditor extends StatefulWidget {
   final ChatController chat;
   final OchatSchedule? item;
   @override
-  State<ScheduleEditor> createState() => _ScheduleEditorState();
+  ConsumerState<ScheduleEditor> createState() => _ScheduleEditorState();
 }
 
-class _ScheduleEditorState extends State<ScheduleEditor> {
+// 입력 중인 값은 편집기가 소유하고, 저장은 ViewModel에 맡긴다.
+class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
   late final TextEditingController _content;
   late DateTime _date;
   late TimeOfDay _time;
@@ -62,28 +64,27 @@ class _ScheduleEditorState extends State<ScheduleEditor> {
       return;
     }
     setState(() => _saving = true);
-    try {
-      final start = DateTime(
-        _date.year,
-        _date.month,
-        _date.day,
-        _time.hour,
-        _time.minute,
-      );
-      final saved = await widget.session.api.saveSchedule(
-        widget.session.serverUrl!,
-        id: widget.item?.id,
-        content: _content.text.trim(),
-        scheduledAt: start,
-        endAt: start.add(Duration(minutes: _durationMinutes)),
-        channelId: _channelId!,
-      );
-      if (mounted) Navigator.pop(context, saved);
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    final error = await ref
+        .read(scheduleViewModelProvider(widget.session).notifier)
+        .save(
+          id: widget.item?.id,
+          content: _content.text.trim(),
+          start: DateTime(
+            _date.year,
+            _date.month,
+            _date.day,
+            _time.hour,
+            _time.minute,
+          ),
+          durationMinutes: _durationMinutes,
+          channelId: _channelId!,
+        );
+    if (!mounted) return;
+    if (error == null) return Navigator.pop(context, true);
+    setState(() {
+      _error = error;
+      _saving = false;
+    });
   }
 
   @override

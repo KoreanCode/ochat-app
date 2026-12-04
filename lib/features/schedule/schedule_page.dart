@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/ochat_api.dart';
 import '../../core/design/ochat_design.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
+import '../../core/widgets/error_listener.dart';
 import '../chat/chat_controller.dart';
+import 'presentation/schedule_view_model.dart';
 import 'schedule_editor.dart';
 
-class SchedulePage extends StatefulWidget {
+class SchedulePage extends ConsumerStatefulWidget {
   const SchedulePage({
     super.key,
     required this.session,
@@ -19,57 +21,31 @@ class SchedulePage extends StatefulWidget {
   final ChatController chat;
 
   @override
-  State<SchedulePage> createState() => _SchedulePageState();
+  ConsumerState<SchedulePage> createState() => _SchedulePageState();
 }
 
-class _SchedulePageState extends State<SchedulePage> {
-  List<OchatSchedule> _items = [];
-  bool _loading = true;
-  DateTime _selected = DateTime.now();
-  String _mode = 'day';
+class _SchedulePageState extends ConsumerState<SchedulePage> {
+  ScheduleViewModel get _model =>
+      ref.read(scheduleViewModelProvider(widget.session).notifier);
+  ScheduleState get _state =>
+      ref.read(scheduleViewModelProvider(widget.session));
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final serverUrl = widget.session.serverUrl;
-    if (serverUrl == null) return;
-    setState(() => _loading = true);
-    try {
-      final items = await widget.session.api.mySchedules(serverUrl);
-      items.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-      if (mounted) setState(() => _items = items);
-    } on ApiUnauthorizedException {
-      await widget.session.logout();
-    } on ApiException catch (error) {
-      if (mounted) _showError(error.message);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _edit([OchatSchedule? item]) async {
-    final saved = await showModalBottomSheet<OchatSchedule>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.colors.surfaceRaised,
-      builder: (_) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          child: ScheduleEditor(
-            session: widget.session,
-            chat: widget.chat,
-            item: item,
-            initialDate: _selected,
-          ),
+  Future<void> _edit([OchatSchedule? item]) => showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.colors.surfaceRaised,
+    builder: (_) => SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        child: ScheduleEditor(
+          session: widget.session,
+          chat: widget.chat,
+          item: item,
+          initialDate: _state.selected,
         ),
       ),
-    );
-    if (saved != null) await _load();
-  }
+    ),
+  );
 
   Future<void> _delete(OchatSchedule item) async {
     final confirmed = await showDialog<bool>(
@@ -89,21 +65,9 @@ class _SchedulePageState extends State<SchedulePage> {
         ],
       ),
     );
-    if (confirmed != true || widget.session.serverUrl == null) return;
-    try {
-      await widget.session.api.deleteSchedule(
-        widget.session.serverUrl!,
-        item.id,
-      );
-      await _load();
-    } on ApiException catch (error) {
-      if (mounted) _showError(error.message);
-    }
+    if (confirmed == true) await _model.delete(item);
   }
 
-  void _showError(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
   String _date(DateTime value) => '${value.month}월 ${value.day}일';
   String _time(DateTime value) =>
       '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
@@ -119,7 +83,7 @@ class _SchedulePageState extends State<SchedulePage> {
             ListTile(
               title: Text(item.content),
               subtitle: Text(
-                '${_date(item.scheduledAt)} ${_time(item.scheduledAt)} – ${_time(item.endAt ?? item.scheduledAt.add(Duration(minutes: 30)))}',
+                '${_date(item.scheduledAt)} ${_time(item.scheduledAt)} – ${_time(scheduleEnd(item))}',
               ),
             ),
             if (item.channelId.isNotEmpty)
@@ -128,9 +92,7 @@ class _SchedulePageState extends State<SchedulePage> {
                 title: Text('연결 채널로 이동'),
                 onTap: () => Navigator.pop(context, 'chat'),
               ),
-            if (item.createdBy.isEmpty ||
-                item.createdBy == widget.session.user?.username ||
-                widget.session.user?.role == 'master') ...[
+            if (_model.canEdit(item)) ...[
               ListTile(
                 title: Text('수정'),
                 onTap: () => Navigator.pop(context, 'edit'),
@@ -150,94 +112,92 @@ class _SchedulePageState extends State<SchedulePage> {
     if (action == 'delete') await _delete(item);
   }
 
-  DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: EdgeInsets.all(12),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: '이전',
-              onPressed: () => setState(
-                () => _selected = _mode == 'month'
-                    ? DateTime(_selected.year, _selected.month - 1, 1)
-                    : _selected.subtract(
-                        Duration(days: _mode == 'week' ? 7 : 1),
-                      ),
+  Widget build(BuildContext context) {
+    final provider = scheduleViewModelProvider(widget.session);
+    final state = ref.watch(provider);
+    final model = ref.read(provider.notifier);
+    listenForError(context, ref, provider, (s) => s.error, model.clearError);
+    final selected = state.selected;
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.all(12),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: '이전',
+                onPressed: () => model.step(-1),
+                icon: Icon(Icons.chevron_left),
               ),
-              icon: Icon(Icons.chevron_left),
-            ),
-            Expanded(
-              child: TextButton(
-                onPressed: () async {
-                  final d = await showDatePicker(
-                    context: context,
-                    initialDate: _selected,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2100),
-                  );
-                  if (d != null && mounted) setState(() => _selected = d);
-                },
-                child: Text(
-                  '${_selected.year}. ${_selected.month}. ${_selected.day}',
+              Expanded(
+                child: TextButton(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: selected,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (d != null) model.select(d);
+                  },
+                  child: Text(
+                    '${selected.year}. ${selected.month}. ${selected.day}',
+                  ),
                 ),
               ),
-            ),
-            IconButton(
-              tooltip: '다음',
-              onPressed: () => setState(
-                () => _selected = _mode == 'month'
-                    ? DateTime(_selected.year, _selected.month + 1, 1)
-                    : _selected.add(Duration(days: _mode == 'week' ? 7 : 1)),
+              IconButton(
+                tooltip: '다음',
+                onPressed: () => model.step(1),
+                icon: Icon(Icons.chevron_right),
               ),
-              icon: Icon(Icons.chevron_right),
+              IconButton(
+                tooltip: '일정 추가',
+                onPressed: () => _edit(),
+                icon: Icon(Icons.add),
+              ),
+            ],
+          ),
+        ),
+        SegmentedButton<ScheduleMode>(
+          showSelectedIcon: false,
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? const Color(0xFF3A281A)
+                  : Colors.transparent,
             ),
-            IconButton(
-              tooltip: '일정 추가',
-              onPressed: () => _edit(),
-              icon: Icon(Icons.add),
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : context.colors.secondaryText,
             ),
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            splashFactory: NoSplash.splashFactory,
+          ),
+          segments: [
+            ButtonSegment(value: ScheduleMode.month, label: Text('월')),
+            ButtonSegment(value: ScheduleMode.week, label: Text('주')),
+            ButtonSegment(value: ScheduleMode.day, label: Text('일')),
           ],
+          selected: {state.mode},
+          onSelectionChanged: (v) => model.setMode(v.first),
         ),
-      ),
-      SegmentedButton<String>(
-        showSelectedIcon: false,
-        style: ButtonStyle(
-          backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? const Color(0xFF3A281A)
-                : Colors.transparent,
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? Colors.white
-                : context.colors.secondaryText,
-          ),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          splashFactory: NoSplash.splashFactory,
+        SizedBox(height: 12),
+        Expanded(
+          child: state.loading
+              ? Center(child: CircularProgressIndicator())
+              : state.mode == ScheduleMode.month
+              ? _month(state)
+              : _timeGrid(state),
         ),
-        segments: [
-          ButtonSegment(value: 'month', label: Text('월')),
-          ButtonSegment(value: 'week', label: Text('주')),
-          ButtonSegment(value: 'day', label: Text('일')),
-        ],
-        selected: {_mode},
-        onSelectionChanged: (v) => setState(() => _mode = v.first),
-      ),
-      SizedBox(height: 12),
-      Expanded(
-        child: _loading
-            ? Center(child: CircularProgressIndicator())
-            : _mode == 'month'
-            ? _month()
-            : _timeGrid(),
-      ),
-    ],
-  );
-  Widget _month() {
-    final first = DateTime(_selected.year, _selected.month, 1);
+      ],
+    );
+  }
+
+  Widget _month(ScheduleState state) {
+    final selected = state.selected;
+    final first = DateTime(selected.year, selected.month, 1);
     final start = first.subtract(Duration(days: first.weekday % 7));
     return Column(
       children: [
@@ -257,19 +217,14 @@ class _SchedulePageState extends State<SchedulePage> {
             itemCount: 42,
             itemBuilder: (context, index) {
               final day = start.add(Duration(days: index));
-              final items = _items
-                  .where((i) => _day(i.scheduledAt) == day)
-                  .toList();
+              final items = state.startingOn(day);
               return InkWell(
-                onTap: () => setState(() {
-                  _selected = day;
-                  _mode = 'day';
-                }),
+                onTap: () => _model.openDay(day),
                 child: Container(
                   margin: EdgeInsets.all(2),
                   padding: EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: _day(_selected) == day
+                    color: dayOf(selected) == day
                         ? context.colors.selected
                         : null,
                     border: Border.all(color: context.colors.border),
@@ -281,7 +236,7 @@ class _SchedulePageState extends State<SchedulePage> {
                       Text(
                         '${day.day}',
                         style: TextStyle(
-                          color: day.month == _selected.month
+                          color: day.month == selected.month
                               ? context.colors.primaryText
                               : context.colors.tertiaryText,
                         ),
@@ -309,11 +264,13 @@ class _SchedulePageState extends State<SchedulePage> {
     );
   }
 
-  Widget _timeGrid() {
-    final start = _mode == 'week'
-        ? _day(_selected).subtract(Duration(days: _selected.weekday - 1))
-        : _day(_selected);
-    final days = _mode == 'week' ? 7 : 1;
+  Widget _timeGrid(ScheduleState state) {
+    final week = state.mode == ScheduleMode.week;
+    final today = dayOf(state.selected);
+    final start = week
+        ? today.subtract(Duration(days: today.weekday - 1))
+        : today;
+    final days = week ? 7 : 1;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = days == 1
@@ -370,6 +327,7 @@ class _SchedulePageState extends State<SchedulePage> {
                             ),
                           for (var d = 0; d < days; d++)
                             ..._dayEvents(
+                              state,
                               start.add(Duration(days: d)),
                               48 + d * column,
                               column,
@@ -387,26 +345,21 @@ class _SchedulePageState extends State<SchedulePage> {
     );
   }
 
-  List<Widget> _dayEvents(DateTime day, double left, double width) {
+  List<Widget> _dayEvents(
+    ScheduleState state,
+    DateTime day,
+    double left,
+    double width,
+  ) {
     final end = day.add(Duration(days: 1));
-    final items =
-        _items
-            .where(
-              (i) =>
-                  i.scheduledAt.isBefore(end) &&
-                  (i.endAt ?? i.scheduledAt.add(Duration(minutes: 30))).isAfter(
-                    day,
-                  ),
-            )
-            .toList()
-          ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+    final items = state.overlapping(day);
     // Partition overlapping intervals into columns, including events spanning midnight.
     final lanes = <DateTime>[];
     final placements =
         <({OchatSchedule item, int lane, double top, double height})>[];
     for (final item in items) {
       final a = item.scheduledAt.isBefore(day) ? day : item.scheduledAt;
-      final rawEnd = item.endAt ?? item.scheduledAt.add(Duration(minutes: 30));
+      final rawEnd = scheduleEnd(item);
       final b = rawEnd.isAfter(end) ? end : rawEnd;
       var lane = lanes.indexWhere((e) => !e.isAfter(a));
       if (lane < 0) {

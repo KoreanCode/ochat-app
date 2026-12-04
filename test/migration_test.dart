@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ochat_app/core/api/ochat_api.dart';
 import 'package:ochat_app/core/design/ochat_design.dart';
@@ -68,9 +69,11 @@ class FakeChat extends ChatController {
 OchatSession session(FakeApi api) => OchatSession(api: api)
   ..serverUrl = 'http://localhost'
   ..user = const OchatUser(username: 'me', displayName: '나');
-Widget wrap(Widget child) => MaterialApp(
-  theme: ochatTheme(),
-  home: Scaffold(body: child),
+Widget wrap(Widget child) => ProviderScope(
+  child: MaterialApp(
+    theme: ochatTheme(),
+    home: Scaffold(body: child),
+  ),
 );
 void main() {
   testWidgets(

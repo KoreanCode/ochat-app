@@ -1,49 +1,43 @@
-import 'dart:convert';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'server_tools_page.dart';
-import 'admin_page.dart';
-import '../../core/widgets/ochat_switch.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/ochat_api.dart';
 import '../../core/design/ochat_design.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
+import '../../core/widgets/ochat_switch.dart';
 import '../../core/widgets/profile_avatar.dart';
+import 'admin_page.dart';
+import 'domain/notification_preferences.dart';
+import 'presentation/settings_view_model.dart';
+import 'server_tools_page.dart';
 
 enum _SettingsTab { profile, notifications, appearance, security, connection }
 
-class SettingsPage extends StatefulWidget {
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key, required this.session});
   final OchatSession session;
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+// 고른 탭과 입력 중인 글자는 화면이 소유한다. 저장값과 서버 호출은 ViewModel에 있다.
+class _SettingsPageState extends ConsumerState<SettingsPage> {
   _SettingsTab _tab = _SettingsTab.profile;
   final _name = TextEditingController();
   final _server = TextEditingController();
-  bool _loading = true;
-  bool _saving = false;
-  bool _appNotifications = true;
-  bool _sound = true;
-  bool _mentions = true;
-  bool _directMessages = true;
-  bool _channelMessages = false;
-  bool _compact = false;
-  bool _dnd = false;
-  String _scheduleStart = '09:00', _scheduleEnd = '18:00';
+
+  SettingsViewModel get _model =>
+      ref.read(settingsViewModelProvider(widget.session).notifier);
+  SettingsState get _state =>
+      ref.watch(settingsViewModelProvider(widget.session));
 
   @override
   void initState() {
     super.initState();
     _name.text = widget.session.user?.displayName ?? '';
     _server.text = widget.session.serverUrl ?? '';
-    _loadPreferences();
   }
 
   @override
@@ -51,68 +45,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _name.dispose();
     _server.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadPreferences() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _appNotifications =
-          prefs.getBool('settings.notifications.enabled') ?? true;
-      _sound = prefs.getBool('settings.notifications.sound') ?? true;
-      _mentions = prefs.getBool('settings.notifications.mentions') ?? true;
-      _directMessages = prefs.getBool('settings.notifications.dm') ?? true;
-      _channelMessages =
-          prefs.getBool('settings.notifications.channel') ?? false;
-      _compact = prefs.getBool('settings.appearance.compact') ?? false;
-      _dnd = prefs.getBool('settings.notifications.dnd') ?? false;
-      _scheduleStart =
-          prefs.getString('settings.notifications.start') ?? '09:00';
-      _scheduleEnd = prefs.getString('settings.notifications.end') ?? '18:00';
-      _loading = false;
-    });
-  }
-
-  Future<void> _saveBool(String key, bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(key, value);
-    if (key == 'settings.appearance.compact') {
-      await widget.session.setAppearance(compactMode: value);
-    }
-    if (key.startsWith('settings.notifications.')) {
-      await widget.session.push.sync();
-    }
-  }
-
-  void _showMessage(String message, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: error
-            ? context.colors.danger
-            : context.colors.surfaceRaised,
-      ),
-    );
-  }
-
-  Future<void> _saveProfile() async {
-    final displayName = _name.text.trim();
-    if (displayName.isEmpty) return _showMessage('표시 이름을 입력해주세요.', error: true);
-    final url = widget.session.serverUrl;
-    if (url == null) return;
-    setState(() => _saving = true);
-    try {
-      final user = await widget.session.api.updateProfile(
-        url,
-        displayName: displayName,
-      );
-      widget.session.updateUser(user);
-      _showMessage('프로필을 저장했습니다.');
-    } on ApiException catch (error) {
-      _showMessage(error.message, error: true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   Future<void> _pickAvatar() async {
@@ -125,33 +57,14 @@ class _SettingsPageState extends State<SettingsPage> {
         : null;
     final bytes = file?.bytes;
     if (file == null || bytes == null) return;
-    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
-      return _showMessage('프로필 사진은 5MB 이하만 선택할 수 있습니다.', error: true);
-    }
-    final url = widget.session.serverUrl;
-    if (url == null) return;
-    final extension = file.extension?.toLowerCase() ?? 'png';
-    final mime = extension == 'jpg' ? 'image/jpeg' : 'image/$extension';
-    setState(() => _saving = true);
-    try {
-      final user = await widget.session.api.updateProfile(
-        url,
-        avatar: 'data:$mime;base64,${base64Encode(bytes)}',
-      );
-      widget.session.updateUser(user);
-      _showMessage('프로필 사진을 변경했습니다.');
-    } on ApiException catch (error) {
-      _showMessage(error.message, error: true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    await _model.saveAvatar(bytes, file.extension);
   }
 
   Future<void> _changePassword() async {
     final current = TextEditingController();
     final next = TextEditingController();
     final confirm = TextEditingController();
-    final saved = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: context.colors.surfaceRaised,
@@ -182,7 +95,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 controller: next,
                 obscureText: true,
                 decoration: InputDecoration(
-                  labelText: '새 비밀번호 (8자 이상, 영문·숫자 포함)',
+                  labelText: '새 비밀번호 (8자 이상, 영문과 숫자 포함)',
                 ),
               ),
               SizedBox(height: 12),
@@ -194,38 +107,16 @@ class _SettingsPageState extends State<SettingsPage> {
               SizedBox(height: 20),
               FilledButton(
                 onPressed: () async {
-                  if (!RegExp(
-                    r'^(?=.*[a-zA-Z])(?=.*\d).{8,256}$',
-                  ).hasMatch(next.text)) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('새 비밀번호는 8자 이상, 영문과 숫자 조합이어야 합니다.'),
-                      ),
-                    );
-                    return;
-                  }
-                  if (next.text != confirm.text) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('새 비밀번호 확인이 일치하지 않습니다.')),
-                    );
-                    return;
-                  }
-                  try {
-                    final url = widget.session.serverUrl;
-                    if (url == null) return;
-                    await widget.session.api.changePassword(
-                      url,
-                      currentPassword: current.text,
-                      newPassword: next.text,
-                    );
-                    if (context.mounted) Navigator.pop(context, true);
-                  } on ApiException catch (error) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(SnackBar(content: Text(error.message)));
-                    }
-                  }
+                  final error = await _model.changePassword(
+                    current: current.text,
+                    next: next.text,
+                    confirm: confirm.text,
+                  );
+                  if (!context.mounted) return;
+                  if (error == null) return Navigator.pop(context, true);
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(error)));
                 },
                 child: Text('비밀번호 변경'),
               ),
@@ -237,25 +128,13 @@ class _SettingsPageState extends State<SettingsPage> {
     current.dispose();
     next.dispose();
     confirm.dispose();
-    if (saved == true && mounted) _showMessage('비밀번호를 변경했습니다.');
-  }
-
-  Future<void> _saveServer() async {
-    setState(() => _saving = true);
-    try {
-      await widget.session.saveServer(_server.text);
-    } on ApiException catch (error) {
-      _showMessage(error.message, error: true);
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   Widget _switchRow(
     String title,
     String subtitle,
     bool value,
-    String key,
-    ValueChanged<bool> update,
+    ValueChanged<bool> onChanged,
   ) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(title),
@@ -263,18 +142,35 @@ class _SettingsPageState extends State<SettingsPage> {
       subtitle,
       style: TextStyle(color: context.colors.tertiaryText, fontSize: 12),
     ),
-    trailing: OchatSwitch(
-      value: value,
-      onChanged: (next) {
-        setState(() => update(next));
-        _saveBool(key, next);
-      },
-    ),
+    trailing: OchatSwitch(value: value, onChanged: onChanged),
   );
+
+  Widget _flagRow(String title, String subtitle, NotificationFlag flag) =>
+      _switchRow(
+        title,
+        subtitle,
+        _state.notifications[flag],
+        (value) => _model.setFlag(flag, value),
+      );
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return Center(child: CircularProgressIndicator());
+    final provider = settingsViewModelProvider(widget.session);
+    ref.listen(provider.select((s) => s.notice), (_, notice) {
+      if (notice == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(notice.text),
+          backgroundColor: notice.isError
+              ? context.colors.danger
+              : context.colors.surfaceRaised,
+        ),
+      );
+      _model.clearNotice();
+    });
+    if (ref.watch(provider).loading) {
+      return Center(child: CircularProgressIndicator());
+    }
     final user = widget.session.user;
     return Column(
       children: [
@@ -362,7 +258,10 @@ class _SettingsPageState extends State<SettingsPage> {
             child: switch (_tab) {
               _SettingsTab.profile => _profile(user),
               _SettingsTab.notifications => _notifications(),
-              _SettingsTab.appearance => _appearance(),
+              _SettingsTab.appearance => ListenableBuilder(
+                listenable: widget.session,
+                builder: (_, _) => _appearance(),
+              ),
               _SettingsTab.security => _security(),
               _SettingsTab.connection => _connection(),
             },
@@ -384,7 +283,7 @@ class _SettingsPageState extends State<SettingsPage> {
       SizedBox(height: 24),
       Center(
         child: InkWell(
-          onTap: _saving ? null : _pickAvatar,
+          onTap: _state.saving ? null : _pickAvatar,
           borderRadius: BorderRadius.circular(42),
           child: Stack(
             clipBehavior: Clip.none,
@@ -427,7 +326,9 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       SizedBox(height: 12),
       FilledButton(
-        onPressed: _saving ? null : _saveProfile,
+        onPressed: _state.saving
+            ? null
+            : () => _model.saveDisplayName(_name.text),
         child: Text('프로필 저장'),
       ),
     ],
@@ -440,12 +341,9 @@ class _SettingsPageState extends State<SettingsPage> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text('기기 푸시 알림 등록'),
-        subtitle: Text(widget.session.push.status),
+        subtitle: Text(_state.pushStatus),
         trailing: Icon(Icons.notifications_active_outlined),
-        onTap: () async {
-          await widget.session.push.register();
-          if (mounted) setState(() {});
-        },
+        onTap: _model.registerPush,
       ),
       SizedBox(height: 4),
       Text(
@@ -453,54 +351,30 @@ class _SettingsPageState extends State<SettingsPage> {
         style: TextStyle(color: context.colors.tertiaryText),
       ),
       SizedBox(height: 16),
-      _switchRow(
-        '앱 알림',
-        '기기 알림 권한이 허용되어야 표시됩니다.',
-        _appNotifications,
-        'settings.notifications.enabled',
-        (v) => _appNotifications = v,
-      ),
-      _switchRow(
-        '알림 소리',
-        '앱이 열려 있을 때 수신음을 재생합니다.',
-        _sound,
-        'settings.notifications.sound',
-        (v) => _sound = v,
-      ),
-      _switchRow(
-        '멘션',
-        '@멘션 알림을 받습니다.',
-        _mentions,
-        'settings.notifications.mentions',
-        (v) => _mentions = v,
-      ),
-      _switchRow(
+      _flagRow('앱 알림', '기기 알림 권한이 허용되어야 표시됩니다.', NotificationFlag.enabled),
+      _flagRow('알림 소리', '앱이 열려 있을 때 수신음을 재생합니다.', NotificationFlag.sound),
+      _flagRow('멘션', '@멘션 알림을 받습니다.', NotificationFlag.mentions),
+      _flagRow(
         '다이렉트 메시지',
         '1:1 메시지 알림을 받습니다.',
-        _directMessages,
-        'settings.notifications.dm',
-        (v) => _directMessages = v,
+        NotificationFlag.directMessages,
       ),
-      _switchRow(
+      _flagRow(
         '채널 메시지',
         '참여 채널의 모든 메시지를 받습니다.',
-        _channelMessages,
-        'settings.notifications.channel',
-        (v) => _channelMessages = v,
+        NotificationFlag.channelMessages,
       ),
-      _switchRow(
+      _flagRow(
         '알림 수신 시간 설정',
         '설정한 시간대에만 알림을 받습니다.',
-        _dnd,
-        'settings.notifications.dnd',
-        (v) => _dnd = v,
+        NotificationFlag.quietHours,
       ),
-      if (_dnd)
+      if (_state.notifications[NotificationFlag.quietHours])
         Row(
           children: [
             for (final entry in {
-              'start': _scheduleStart,
-              'end': _scheduleEnd,
+              'start': _state.notifications.start,
+              'end': _state.notifications.end,
             }.entries)
               Expanded(
                 child: TextButton(
@@ -516,21 +390,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     if (time == null) return;
                     final value =
                         '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setString(
-                      'settings.notifications.${entry.key}',
-                      value,
-                    );
-                    if (mounted) {
-                      setState(() {
-                        if (entry.key == 'start') {
-                          _scheduleStart = value;
-                        } else {
-                          _scheduleEnd = value;
-                        }
-                      });
-                    }
-                    await widget.session.push.sync();
+                    await (entry.key == 'start'
+                        ? _model.setHours(start: value)
+                        : _model.setHours(end: value));
                   },
                   child: Text(
                     '${entry.key == 'start' ? '시작' : '종료'} ${entry.value}',
@@ -569,7 +431,6 @@ class _SettingsPageState extends State<SettingsPage> {
           label: '${(widget.session.textScale * 100).round()}%',
           onChanged: (v) {
             widget.session.setAppearance(scale: v);
-            setState(() {});
           },
         ),
       ),
@@ -582,9 +443,8 @@ class _SettingsPageState extends State<SettingsPage> {
       _switchRow(
         '간결 모드',
         '메시지와 목록의 간격을 줄입니다.',
-        _compact,
-        'settings.appearance.compact',
-        (v) => _compact = v,
+        widget.session.compact,
+        (value) => widget.session.setAppearance(compactMode: value),
       ),
     ],
   );
@@ -606,7 +466,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       SizedBox(height: 10),
       OutlinedButton.icon(
-        onPressed: widget.session.logout,
+        onPressed: _model.logout,
         icon: Icon(Icons.logout, color: context.colors.danger),
         label: Text('로그아웃', style: TextStyle(color: context.colors.danger)),
       ),
@@ -640,7 +500,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       SizedBox(height: 12),
       FilledButton(
-        onPressed: _saving ? null : _saveServer,
+        onPressed: _state.saving ? null : () => _model.saveServer(_server.text),
         child: Text('서버 주소 저장'),
       ),
     ],

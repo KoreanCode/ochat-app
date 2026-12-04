@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
-import '../../core/data/user_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
-import '../../core/session/session_api.dart';
 import '../../core/widgets/action_dialogs.dart';
-import 'data/share_repository.dart';
+import '../../core/widgets/error_listener.dart';
+import '../../core/widgets/option_sheet.dart';
 import 'domain/share_models.dart';
+import 'presentation/share_view_model.dart';
 
-class SharePage extends StatefulWidget {
+class SharePage extends ConsumerWidget {
   const SharePage({
     super.key,
     required this.session,
@@ -16,100 +18,50 @@ class SharePage extends StatefulWidget {
   });
   final OchatSession session;
   final String type, id, name;
+
   @override
-  State<SharePage> createState() => _SharePageState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = shareViewModelProvider((
+      session: session,
+      type: type,
+      id: id,
+    ));
+    final state = ref.watch(provider);
+    final model = ref.read(provider.notifier);
+    listenForError(context, ref, provider, (s) => s.error, model.clearError);
+    final settings = state.settings;
+    final busy = state.busy;
+    final canManage = state.canManage;
+    final canOwn = state.canOwn;
 
-class _SharePageState extends State<SharePage> {
-  ShareSettings? data;
-  bool busy = false;
-  String? error;
-  late final _api = SessionApi(widget.session);
-  late final _share = ShareRepository(_api, type: widget.type, id: widget.id);
-  @override
-  void initState() {
-    super.initState();
-    load();
-  }
-
-  Future<void> load() async {
-    try {
-      final result = await _share.load();
-      if (mounted) {
-        setState(() {
-          data = result;
-          error = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => error = '공유 설정을 불러오지 못했습니다.');
-    }
-  }
-
-  /// 변경 요청을 보내고 설정을 다시 불러온다. 진행 중에는 중복 요청을 막는다.
-  Future<void> mutate(Future<void> Function() action) async {
-    if (busy) return;
-    setState(() => busy = true);
-    try {
-      await action();
-      await load();
-    } catch (e) {
-      if (mounted) showFailure(context, e);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> invite() async {
-    try {
-      final users = await UserRepository(_api).people();
-      if (!mounted) return;
-      final username = await showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => SafeArea(
-          top: false,
-          child: ListView(
-            children: [
-              for (final user in users)
-                ListTile(
-                  title: Text(user.displayName),
-                  subtitle: Text(user.username),
-                  onTap: () => Navigator.pop(context, user.username),
-                ),
-            ],
-          ),
-        ),
+    Future<void> invite() async {
+      final users = await model.people();
+      if (users == null || !context.mounted) return;
+      final user = await pickOption<OchatUser>(
+        context,
+        options: users,
+        label: (u) => u.displayName,
+        subtitle: (u) => u.username,
       );
-      if (username != null) {
-        await mutate(() => _share.setUserRole(username, 'viewer'));
-      }
-    } catch (e) {
-      if (mounted) showFailure(context, e);
+      if (user != null) await model.setUserRole(user.username, 'viewer');
     }
-  }
 
-  @override
-  Widget build(BuildContext context) {
-    final settings = data;
-    final canManage = settings?.canManage == true && !busy;
-    final canOwn = settings?.canOwn == true && !busy;
     const roles = shareRoleLabels;
     return Scaffold(
       appBar: AppBar(title: const Text('공유 설정')),
       body: settings == null
           ? Center(
-              child: error == null
-                  ? const CircularProgressIndicator()
-                  : TextButton(onPressed: load, child: Text('$error 다시 시도')),
+              child: state.loadFailed
+                  ? TextButton(
+                      onPressed: model.load,
+                      child: const Text('공유 설정을 불러오지 못했습니다. 다시 시도'),
+                    )
+                  : const CircularProgressIndicator(),
             )
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  widget.name,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+                Text(name, style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 24),
                 const Text('일반 액세스'),
                 const SizedBox(height: 8),
@@ -137,7 +89,7 @@ class _SharePageState extends State<SharePage> {
                   onChanged: canManage
                       ? (v) {
                           if (v != null) {
-                            mutate(() => _share.setGeneralAccess(v));
+                            model.setGeneralAccess(v);
                           }
                         }
                       : null,
@@ -169,21 +121,17 @@ class _SharePageState extends State<SharePage> {
                                   context,
                                   '소유권을 이전할까요? 이전 후에는 소유자 권한을 잃습니다.',
                                 )) {
-                                  await mutate(
-                                    () => _share.transferOwner(user),
-                                  );
+                                  await model.transferOwner(user);
                                 }
                               } else if (action == 'remove') {
                                 if (await confirmAction(
                                   context,
                                   '이 사용자의 공유 권한을 제거할까요?',
                                 )) {
-                                  await mutate(() => _share.removeUser(user));
+                                  await model.removeUser(user);
                                 }
                               } else {
-                                await mutate(
-                                  () => _share.setUserRole(user, action),
-                                );
+                                await model.setUserRole(user, action);
                               }
                             },
                             itemBuilder: (_) => [

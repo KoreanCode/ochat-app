@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/ochat_models.dart';
-import '../../core/session/session_api.dart';
-import '../../core/widgets/action_dialogs.dart';
+import '../../core/widgets/error_listener.dart';
 import 'chat_controller.dart';
-import 'data/channel_repository.dart';
+import 'presentation/search_view_model.dart';
 
-class SearchPage extends StatefulWidget {
+class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({
     super.key,
     required this.chat,
@@ -14,117 +14,102 @@ class SearchPage extends StatefulWidget {
   final ChatController chat;
   final Future<void> Function(String) onOpenChannel;
   @override
-  State<SearchPage> createState() => _SearchPageState();
+  ConsumerState<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends ConsumerState<SearchPage> {
+  // 입력 중인 글자는 화면이 소유한다. 검색 결과와 진행 상태는 ViewModel에 있다.
   final input = TextEditingController();
-  late final _channels = ChannelRepository(SessionApi(widget.chat.session));
-  List<OchatMessage> items = [];
-  bool busy = false;
-  bool channelOnly = false;
   @override
   void dispose() {
     input.dispose();
     super.dispose();
   }
 
-  Future<void> search() async {
-    if (input.text.trim().isEmpty) return;
-    setState(() => busy = true);
-    try {
-      final found = await _channels.search(
-        input.text.trim(),
-        channelId: channelOnly ? widget.chat.selectedChannel?.id : null,
-      );
-      if (mounted) setState(() => items = found);
-    } catch (e) {
-      if (mounted) showFailure(context, e);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> open(OchatMessage message) async {
-    try {
-      final messages = await _channels.context(message.channelId, message.id);
-      if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (context) => Scaffold(
-            appBar: AppBar(title: const Text('검색한 메시지')),
-            body: ListView(
-              children: [
-                for (final m in messages)
-                  ListTile(
-                    selected: m.id == message.id,
-                    title: Text(m.authorDisplayName),
-                    subtitle: Text(m.content),
-                  ),
-                TextButton(
-                  onPressed: () async {
-                    Navigator.pop(context);
-                    Navigator.pop(this.context);
-                    await widget.onOpenChannel(message.channelId);
-                    await widget.chat.openMessageContext(message);
-                  },
-                  child: const Text('채널 열기'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    } catch (e) {
-      if (mounted) showFailure(context, e);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('메시지 검색')),
-    body: Column(
-      children: [
-        if (widget.chat.selectedChannel != null)
-          SwitchListTile(
-            title: const Text('현재 채널에서만 검색'),
-            value: channelOnly,
-            onChanged: (value) => setState(() => channelOnly = value),
-          ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(
-            controller: input,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => search(),
-            decoration: InputDecoration(
-              hintText: '모든 대화에서 검색',
-              suffixIcon: IconButton(
-                onPressed: busy ? null : search,
-                icon: const Icon(Icons.search),
-              ),
-            ),
-          ),
-        ),
-        if (busy) const LinearProgressIndicator(),
-        Expanded(
-          child: ListView(
+  Future<void> open(SearchViewModel model, OchatMessage message) async {
+    final messages = await model.contextOf(message);
+    if (messages == null || !mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('검색한 메시지')),
+          body: ListView(
             children: [
-              for (final m in items)
+              for (final m in messages)
                 ListTile(
+                  selected: m.id == message.id,
                   title: Text(m.authorDisplayName),
-                  subtitle: Text(
-                    m.content,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onTap: () => open(m),
+                  subtitle: Text(m.content),
                 ),
+              TextButton(
+                onPressed: () async {
+                  Navigator.pop(context);
+                  Navigator.pop(this.context);
+                  await widget.onOpenChannel(message.channelId);
+                  await widget.chat.openMessageContext(message);
+                },
+                child: const Text('채널 열기'),
+              ),
             ],
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = searchViewModelProvider(widget.chat.session);
+    final state = ref.watch(provider);
+    final model = ref.read(provider.notifier);
+    listenForError(context, ref, provider, (s) => s.error, model.clearError);
+    final current = widget.chat.selectedChannel;
+    void search() => model.search(input.text, currentChannelId: current?.id);
+    return Scaffold(
+      appBar: AppBar(title: const Text('메시지 검색')),
+      body: Column(
+        children: [
+          if (current != null)
+            SwitchListTile(
+              title: const Text('현재 채널에서만 검색'),
+              value: state.channelOnly,
+              onChanged: model.setChannelOnly,
+            ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              controller: input,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => search(),
+              decoration: InputDecoration(
+                hintText: '모든 대화에서 검색',
+                suffixIcon: IconButton(
+                  onPressed: state.busy ? null : search,
+                  icon: const Icon(Icons.search),
+                ),
+              ),
+            ),
+          ),
+          if (state.busy) const LinearProgressIndicator(),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final m in state.items)
+                  ListTile(
+                    title: Text(m.authorDisplayName),
+                    subtitle: Text(
+                      m.content,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => open(model, m),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

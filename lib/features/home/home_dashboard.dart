@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/ochat_api.dart';
 import '../../core/design/ochat_design.dart';
-import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
 import '../chat/chat_controller.dart';
+import 'presentation/home_dashboard_view_model.dart';
 
-class HomeDashboard extends StatefulWidget {
+class HomeDashboard extends ConsumerStatefulWidget {
   const HomeDashboard({
     super.key,
     required this.session,
@@ -22,65 +22,10 @@ class HomeDashboard extends StatefulWidget {
   final VoidCallback onOpenSchedule;
 
   @override
-  State<HomeDashboard> createState() => _HomeDashboardState();
+  ConsumerState<HomeDashboard> createState() => _HomeDashboardState();
 }
 
-class _HomeDashboardState extends State<HomeDashboard> {
-  OchatDashboardSummary? _summary;
-  List<OchatSchedule> _schedules = [];
-  String? _error;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final url = widget.session.serverUrl;
-    if (url == null) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final result = await Future.wait([
-        widget.session.api.dashboardSummary(url),
-        widget.session.api.mySchedules(url),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _summary = result[0] as OchatDashboardSummary;
-        _schedules =
-            (result[1] as List<OchatSchedule>)
-                .where((item) => !item.scheduledAt.isBefore(_startOfToday()))
-                .toList()
-              ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-      });
-    } on ApiUnauthorizedException {
-      await widget.session.logout();
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = '홈 정보를 불러오지 못했습니다.');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  DateTime _startOfToday() {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
-  }
-
-  bool _isToday(DateTime value) {
-    final today = _startOfToday();
-    return value.year == today.year &&
-        value.month == today.month &&
-        value.day == today.day;
-  }
-
+class _HomeDashboardState extends ConsumerState<HomeDashboard> {
   String _dateLabel() {
     const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
     final now = DateTime.now();
@@ -102,7 +47,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final summary = _summary;
+    final provider = homeDashboardViewModelProvider(widget.session);
+    final state = ref.watch(provider);
+    final load = ref.read(provider.notifier).load;
+    final summary = state.summary;
     final unreadTotal = widget.chat.unreadChannelCounts.values.fold<int>(
       0,
       (a, b) => a + b,
@@ -112,16 +60,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
             .where((entry) => entry.value > 0)
             .toList()
           ..sort((a, b) => b.value.compareTo(a.value));
-    final todayTodos =
-        summary?.todos
-            .where((todo) => todo.dueDate != null && _isToday(todo.dueDate!))
-            .toList() ??
-        [];
-    final todaySchedules = _schedules
-        .where((item) => _isToday(item.scheduledAt))
-        .toList();
+    final todayTodos = state.todayTodos;
+    final todaySchedules = state.todaySchedules;
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: load,
       child: ListView(
         physics: AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, 20, 16, 30),
@@ -167,20 +109,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 child: _QuickCard(
                   icon: Icons.calendar_today_outlined,
                   label: '일정',
-                  value: _schedules.length,
+                  value: state.schedules.length,
                   onTap: widget.onOpenSchedule,
                 ),
               ),
             ],
           ),
           SizedBox(height: 20),
-          if (_loading && summary == null)
+          if (state.loading && summary == null)
             Padding(
               padding: EdgeInsets.all(40),
               child: Center(child: CircularProgressIndicator()),
             )
           else ...[
-            if (_error != null) _ErrorBanner(message: _error!, onRetry: _load),
+            if (state.error != null)
+              _ErrorBanner(message: state.error!, onRetry: load),
             if (unreadRooms.isNotEmpty) ...[
               _SectionHeader(
                 icon: Icons.mark_chat_unread_outlined,

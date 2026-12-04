@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../core/data/user_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/ochat_models.dart';
-import '../../core/session/session_api.dart';
 import '../../core/widgets/action_dialogs.dart';
+import '../../core/widgets/error_listener.dart';
+import '../../core/widgets/option_sheet.dart';
 import 'chat_controller.dart';
-import 'data/channel_repository.dart';
-import 'domain/channel_models.dart';
+import 'presentation/channel_settings_view_model.dart';
 
-class ChannelSettingsPage extends StatefulWidget {
+class ChannelSettingsPage extends ConsumerWidget {
   const ChannelSettingsPage({
     super.key,
     required this.chat,
@@ -15,196 +15,123 @@ class ChannelSettingsPage extends StatefulWidget {
   });
   final ChatController chat;
   final OchatChannel channel;
+
   @override
-  State<ChannelSettingsPage> createState() => _ChannelSettingsPageState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = channelSettingsViewModelProvider((
+      session: chat.session,
+      channelId: channel.id,
+      isPrivate: channel.isPrivate,
+    ));
+    final state = ref.watch(provider);
+    final model = ref.read(provider.notifier);
+    listenForError(context, ref, provider, (s) => s.error, model.clearError);
+    final me = chat.session.user?.username;
+    final owner = model.isOwner;
+    final busy = state.busy;
 
-class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
-  List<ChannelMember> members = [];
-  bool busy = false, muted = false;
-  late final _api = SessionApi(widget.chat.session);
-  late final _channels = ChannelRepository(_api);
-  String get _id => widget.channel.id;
-  String? get _me => widget.chat.session.user?.username;
-  bool get owner => members.any((m) => m.username == _me && m.isOwner);
-  @override
-  void initState() {
-    super.initState();
-    load();
-  }
-
-  Future<void> load() async {
-    try {
-      final loadedMembers = widget.channel.isPrivate
-          ? await _channels.members(_id)
-          : const <ChannelMember>[];
-      final loadedMuted = await _channels.isMuted(_id);
-      if (mounted) {
-        setState(() {
-          members = loadedMembers;
-          muted = loadedMuted;
-        });
-      }
-    } catch (e) {
-      if (mounted) showFailure(context, e);
-    }
-  }
-
-  /// 변경 요청을 보내고 화면을 다시 불러온다. 진행 중에는 중복 요청을 막는다.
-  Future<void> call(Future<void> Function() action) async {
-    if (busy) return;
-    setState(() => busy = true);
-    try {
-      await action();
-      await load();
-    } catch (e) {
-      if (mounted) showFailure(context, e);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> invite() async {
-    try {
-      final users = await UserRepository(_api).people();
-      if (!mounted) return;
-      final name = await showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => SafeArea(
-          top: false,
-          child: ListView(
-            children: [
-              for (final u in users.where(
-                (u) => !members.any((m) => m.username == u.username),
-              ))
-                ListTile(
-                  title: Text(u.displayName),
-                  onTap: () => Navigator.pop(context, u.username),
-                ),
-            ],
-          ),
-        ),
+    Future<void> invite() async {
+      final users = await model.inviteCandidates();
+      if (users == null || !context.mounted) return;
+      final user = await pickOption<OchatUser>(
+        context,
+        options: users,
+        label: (u) => u.displayName,
       );
-      if (name != null) {
-        await call(() => _channels.invite(_id, [name]));
-      }
-    } catch (e) {
-      if (mounted) showFailure(context, e);
+      if (user != null) await model.invite(user.username);
     }
-  }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.channel.label)),
-    body: ListView(
-      children: [
-        ListTile(
-          title: const Text('채널 알림'),
-          subtitle: Text(muted ? '꺼짐' : '켜짐'),
-          trailing: Icon(
-            muted
-                ? Icons.notifications_off_outlined
-                : Icons.notifications_active_outlined,
-          ),
-          onTap: busy
-              ? null
-              : () => call(() => _channels.setMuted(_id, !muted)),
-        ),
-        ListTile(
-          title: const Text('나만의 채널 별칭'),
-          onTap: () async {
-            final value = await promptText(
-              context,
-              '채널 별칭',
-              initial: widget.channel.label,
-            );
-            if (value != null) {
-              await call(() => _channels.setAlias(_id, value));
-              await widget.chat.refreshChannels();
-            }
-          },
-        ),
-        ListTile(
-          title: const Text('별칭 초기화'),
-          onTap: () async {
-            await call(() => _channels.clearAlias(_id));
-            await widget.chat.refreshChannels();
-          },
-        ),
-        if (owner ||
-            (!widget.channel.isPrivate && widget.chat.canCreateChannels))
+    return Scaffold(
+      appBar: AppBar(title: Text(channel.label)),
+      body: ListView(
+        children: [
           ListTile(
-            title: const Text('채널 이름 변경'),
+            title: const Text('채널 알림'),
+            subtitle: Text(state.muted ? '꺼짐' : '켜짐'),
+            trailing: Icon(
+              state.muted
+                  ? Icons.notifications_off_outlined
+                  : Icons.notifications_active_outlined,
+            ),
+            onTap: busy ? null : model.toggleMuted,
+          ),
+          ListTile(
+            title: const Text('나만의 채널 별칭'),
             onTap: () async {
               final value = await promptText(
                 context,
-                '채널 이름',
-                initial: widget.channel.name,
+                '채널 별칭',
+                initial: channel.label,
               );
-              if (value != null) {
-                await call(() => _channels.rename(_id, value));
-                await widget.chat.refreshChannels();
+              if (value != null && await model.setAlias(value)) {
+                await chat.refreshChannels();
               }
             },
           ),
-        if (widget.channel.isPrivate) ...[
           ListTile(
-            title: const Text('멤버 초대'),
-            leading: const Icon(Icons.person_add_outlined),
-            onTap: busy ? null : invite,
-          ),
-          for (final m in members)
-            ListTile(
-              title: Text(m.label),
-              subtitle: Text(m.isOwner ? '방장' : '멤버'),
-              trailing: owner && m.username != _me
-                  ? PopupMenuButton<String>(
-                      onSelected: (action) async {
-                        if (!await confirmAction(
-                          context,
-                          action == 'owner' ? '방장을 위임할까요?' : '멤버를 내보낼까요?',
-                        )) {
-                          return;
-                        }
-                        await call(
-                          () => action == 'owner'
-                              ? _channels.transferOwner(_id, m.username)
-                              : _channels.removeMember(_id, m.username),
-                        );
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: 'owner',
-                          child: Text('방장 위임'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'remove',
-                          child: Text('내보내기'),
-                        ),
-                      ],
-                    )
-                  : null,
-            ),
-          ListTile(
-            title: const Text('채널 나가기'),
+            title: const Text('별칭 초기화'),
             onTap: () async {
-              if (!await confirmAction(context, '채널에서 나갈까요?')) return;
-              final me = _me;
-              if (me == null) return;
-              try {
-                await _channels.removeMember(_id, me);
-                widget.chat.showChannelList();
-                await widget.chat.refreshChannels();
-                if (context.mounted) Navigator.pop(context);
-              } catch (e) {
-                if (context.mounted) showFailure(context, e);
-              }
+              if (await model.clearAlias()) await chat.refreshChannels();
             },
           ),
+          if (owner || (!channel.isPrivate && chat.canCreateChannels))
+            ListTile(
+              title: const Text('채널 이름 변경'),
+              onTap: () async {
+                final value = await promptText(
+                  context,
+                  '채널 이름',
+                  initial: channel.name,
+                );
+                if (value != null && await model.rename(value)) {
+                  await chat.refreshChannels();
+                }
+              },
+            ),
+          if (channel.isPrivate) ...[
+            ListTile(
+              title: const Text('멤버 초대'),
+              leading: const Icon(Icons.person_add_outlined),
+              onTap: busy ? null : invite,
+            ),
+            for (final m in state.members)
+              ListTile(
+                title: Text(m.label),
+                subtitle: Text(m.isOwner ? '방장' : '멤버'),
+                trailing: owner && m.username != me
+                    ? PopupMenuButton<String>(
+                        onSelected: (action) async {
+                          if (!await confirmAction(
+                            context,
+                            action == 'owner' ? '방장을 위임할까요?' : '멤버를 내보낼까요?',
+                          )) {
+                            return;
+                          }
+                          await (action == 'owner'
+                              ? model.transferOwner(m.username)
+                              : model.removeMember(m.username));
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'owner', child: Text('방장 위임')),
+                          PopupMenuItem(value: 'remove', child: Text('내보내기')),
+                        ],
+                      )
+                    : null,
+              ),
+            ListTile(
+              title: const Text('채널 나가기'),
+              onTap: () async {
+                if (!await confirmAction(context, '채널에서 나갈까요?')) return;
+                if (!await model.leave()) return;
+                chat.showChannelList();
+                await chat.refreshChannels();
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
+          ],
+          if (busy) const LinearProgressIndicator(),
         ],
-        if (busy) const LinearProgressIndicator(),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
