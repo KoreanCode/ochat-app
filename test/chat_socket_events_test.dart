@@ -18,6 +18,21 @@ class EventApi extends OchatApi {
   Future<Map<String, int>> unreadChannelCounts(String url) async => {};
 }
 
+class _OrderApi extends OchatApi {
+  _OrderApi(this.sent);
+  final List<List<dynamic>> sent;
+  @override
+  Future<Map<String, dynamic>> request(
+    String serverUrl,
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? body,
+  }) async {
+    if (path == '/api/channels/order') sent.add(body!['orderedIds'] as List);
+    return {'success': true};
+  }
+}
+
 OchatMessage message(String id, String channelId) => OchatMessage(
   id: id,
   channelId: channelId,
@@ -63,6 +78,30 @@ void main() {
     expect(received.single.content, '주간 회의');
     expect(received.single.channelId, 'room');
   });
+
+  test(
+    'reorder uses the index after removal and sends the new order',
+    () async {
+      final sent = <List<dynamic>>[];
+      final orderApi = _OrderApi(sent);
+      final orderSession = OchatSession(api: orderApi)
+        ..serverUrl = 'https://test.invalid';
+      final controller = ChatController(orderSession)
+        ..channels = const [
+          OchatChannel(id: 'a', name: 'a'),
+          OchatChannel(id: 'b', name: 'b'),
+          OchatChannel(id: 'c', name: 'c'),
+        ];
+      // 첫 항목을 맨 끝으로: 뺀 뒤 목록(b, c)에서 위치 2.
+      await controller.reorderChannels(0, 2);
+      expect(controller.channels.map((c) => c.id), ['b', 'c', 'a']);
+      await controller.reorderChannels(2, 0);
+      expect(controller.channels.map((c) => c.id), ['a', 'b', 'c']);
+      expect(sent.last, ['a', 'b', 'c']);
+      controller.dispose();
+      orderSession.dispose();
+    },
+  );
 
   test('messages for other channels are not added to the open channel', () {
     chat.onNewMessage(message('here', 'room'));

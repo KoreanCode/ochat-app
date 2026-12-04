@@ -756,9 +756,9 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
     }
   }
 
+  /// [newIndex]는 옮길 항목을 뺀 뒤의 목록 기준 위치다(onReorderItem과 같다).
   Future<void> reorderChannels(int oldIndex, int newIndex) async {
     final reordered = [...channels];
-    if (newIndex > oldIndex) newIndex--;
     final moved = reordered.removeAt(oldIndex);
     reordered.insert(newIndex, moved);
     await _messages.reorderChannels([for (final c in reordered) c.id]);

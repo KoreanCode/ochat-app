@@ -89,7 +89,7 @@ class _ChannelDrawerState extends State<ChannelDrawer> {
                           body: AnimatedBuilder(
                             animation: widget.controller,
                             builder: (context, _) => ReorderableListView(
-                              onReorder: (a, b) async {
+                              onReorderItem: (a, b) async {
                                 try {
                                   await widget.controller.reorderChannels(a, b);
                                 } catch (e) {

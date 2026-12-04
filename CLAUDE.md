@@ -28,7 +28,8 @@ flutter test
 flutter run -d <기기 ID>
 ```
 
-- Flutter 버전은 3.38.10이다(CI 기준, `.github/workflows/check.yml`).
+- Flutter 버전은 3.47.9다(CI 기준, `.github/workflows/check.yml`). Xcode 27에서 빌드하려면 이 버전 이상이 필요하다.
+- 최소 지원 버전은 iOS 15.0이다.
 - 작업을 마치기 전에 `dart format lib test tool`, `flutter analyze`, `flutter test`를 모두 통과시킨다. CI가 같은 검사를 한다.
 - `tool/verify_local_api.dart`는 임시 QA 서버(`http://127.0.0.1:4107`) 전용 통합 검증이다. 사용자 데이터가 있는 서버(4000 포트 등)에는 테스트 쓰기를 하지 않는다.
 
@@ -103,7 +104,6 @@ docs/                        설계와 진행 기록
 
 - 푸시: `android/app/google-services.json`이 없고 APNs 설정과 실기기 검증이 안 됐다.
 - Android release 빌드가 debug 서명을 쓴다.
-- iOS 빌드: Xcode 27.1은 최소 iOS 15 미만 설정을 거부한다. 현재 Runner와 일부 Pod가 13.0 이하라 이 Xcode로는 빌드되지 않는다. 최소 지원 버전을 올릴지는 정해지지 않았다.
 - 다중 워크스페이스, 업로드 진행률 표시, 앱 안 실시간 알림(`new-notification`)은 아직 없다.
 - 공용 컴포넌트(버튼, 입력, 리스트 셀)는 아직 화면마다 따로 만든다.
 - CI와 Flavor(dev, staging, prod)가 없다.
