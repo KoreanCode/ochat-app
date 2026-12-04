@@ -56,7 +56,8 @@ docs/                        설계와 진행 기록
 
 - **적용 완료**: 할 일(`features/todo`), 알림과 출결(`features/activity`). 새 기능과 전환 작업은 `features/activity`의 `domain`, `data`, `presentation` 구성을 본보기로 삼는다.
 - **부분 적용**: 관리자와 서버 상태는 ViewModel까지 전환했다. 채널 설정, 검색, 공유, 파일함은 서버 호출만 Repository로 옮겼고 화면 상태는 아직 `setState`다.
-- **미적용**: 일정, 홈, 설정 화면과 채팅. 채팅은 `ChatController`(ChangeNotifier)가 소켓, 채널, 메시지, 읽음, 전송을 모두 소유한다.
+- **미적용**: 일정, 홈, 설정 화면.
+- **채팅**: `ChatController`(ChangeNotifier)가 화면 상태(채널 목록, 메시지, 읽음, 전송)를 소유한다. 소켓 이벤트 해석은 `data/chat_socket.dart`, 서버 조회는 `data/message_repository.dart`, 메시지 병합과 전송 제한 시간은 `domain/`에 있다. 채널 목록 상태를 별도 클래스로 떼는 일은 남아 있다. 
 - **임시 구조**: `DioHttpClient`는 `http.BaseClient`를 흉내 내는 어댑터다. 파일 본문은 `OchatApi.download`로 받는다(같은 서버에만 쿠키를 붙인다).
 
 코드를 고칠 때의 규칙:

@@ -2,14 +2,23 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../core/api/ochat_api.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
+import '../../core/session/session_api.dart';
+import 'data/chat_socket.dart';
+import 'data/message_repository.dart';
+import 'domain/message_merge.dart';
+import 'domain/send_tracker.dart';
 
-class ChatController extends ChangeNotifier {
+/// 채팅 화면의 상태(채널 목록, 메시지, 읽음, 전송)를 소유한다.
+///
+/// 실시간 이벤트는 [ChatSocket]이, 서버 조회는 [MessageRepository]가 맡고
+/// 이 클래스는 그 결과를 화면 상태로 합친다.
+class ChatController extends ChangeNotifier implements ChatSocketListener {
   ChatController(this.session);
   final OchatSession session;
+  late final _messages = MessageRepository(SessionApi(session));
   List<OchatChannel> channels = const [];
   List<OchatDmChannel> directChannels = const [];
   Map<String, int> unreadChannelCounts = const {};
@@ -21,7 +30,7 @@ class ChatController extends ChangeNotifier {
   bool hasOlder = true;
   bool loadingMessages = false;
   String? error;
-  io.Socket? _socket;
+  ChatSocket? _socket;
   bool _disposed = false;
   @override
   void notifyListeners() {
@@ -48,8 +57,7 @@ class ChatController extends ChangeNotifier {
   bool _appActive = true;
   final Map<String, String> _readCursors = {};
   final Set<String> _readsInFlight = {};
-  final Map<String, Timer> _sendTimers = {};
-  final Map<String, int> _sendAttempts = {};
+  final _sends = SendTracker();
   final Set<int> _syncRevisions = {};
   String? _announcedActiveChannel;
 
@@ -58,7 +66,7 @@ class ChatController extends ChangeNotifier {
     final active = value && _appActive ? selectedChannel?.id : null;
     if (_announcedActiveChannel != active) {
       _announcedActiveChannel = active;
-      _socket?.emit('active-channel', {'channelId': active});
+      _socket?.setActiveChannel(active);
     }
     if (value) markVisibleMessagesRead();
   }
@@ -89,39 +97,29 @@ class ChatController extends ChangeNotifier {
     final url = session.serverUrl;
     final revision = entryRevision;
     if (_disposed || url == null || channel == null || preparingEntry) return;
-    final confirmed = messages.where((m) => !m.id.startsWith('local-'));
+    final confirmed = messages.where((m) => !m.isLocal);
     if (confirmed.isEmpty) {
       await loadMessages(channel);
       return;
     }
     if (!_syncRevisions.add(revision)) return;
-    var cursor = confirmed.last.createdAt.toUtc().toIso8601String();
+    var cursor = confirmed.last.createdAt;
     try {
       while (!_disposed &&
           selectedChannel?.id == channel.id &&
           revision == entryRevision) {
-        final result = await session.api.request(
-          url,
-          '/api/channels/${Uri.encodeComponent(channel.id)}/messages?after=${Uri.encodeQueryComponent(cursor)}&limit=200',
-        );
+        final page = await _messages.after(channel.id, cursor);
         if (_disposed ||
             revision != entryRevision ||
             selectedChannel?.id != channel.id) {
           return;
         }
-        final incoming = (result['messages'] as List? ?? [])
-            .whereType<Map>()
-            .map(
-              (m) => _withProfile(
-                OchatMessage.fromJson(Map<String, dynamic>.from(m)),
-              ),
-            )
-            .toList();
+        final incoming = page.messages.map(_withProfile).toList();
         messages = _merge(messages, incoming);
         notifyListeners();
-        if (incoming.isEmpty || result['hasMore'] != true) break;
-        final next = incoming.last.createdAt.toUtc().toIso8601String();
-        if (next == cursor) break;
+        if (incoming.isEmpty || !page.hasMore) break;
+        final next = incoming.last.createdAt;
+        if (next.isAtSameMomentAs(cursor)) break;
         cursor = next;
       }
       await refreshUnreadChannelCounts();
@@ -223,7 +221,7 @@ class ChatController extends ChangeNotifier {
           (directChannels.any((c) => c.id == currentId) ? previous : null);
       if (selectedChannel?.id != currentId) messages = const [];
       if (selectedChannel != null) {
-        _socket?.emit('join-channel', {'channelId': selectedChannel!.id});
+        _socket?.joinChannel(selectedChannel!.id);
         await loadMessages(selectedChannel!);
       }
     } on ApiUnauthorizedException {
@@ -260,8 +258,8 @@ class ChatController extends ChangeNotifier {
     await refreshUnreadChannelCounts();
     if (revision != entryRevision || selectedChannel?.id != channel.id) return;
     final unread = unreadChannelCounts[channel.id] ?? 0;
-    _socket?.emit('join-channel', {'channelId': channel.id});
-    _socket?.emit('active-channel', {'channelId': null});
+    _socket?.joinChannel(channel.id);
+    _socket?.setActiveChannel(null);
     notifyListeners();
     await loadMessages(channel);
     if (revision != entryRevision || selectedChannel?.id != channel.id) return;
@@ -297,7 +295,7 @@ class ChatController extends ChangeNotifier {
     _viewportAtLatest = false;
     entryRevision++;
     preparingEntry = false;
-    _socket?.emit('active-channel', {'channelId': null});
+    _socket?.setActiveChannel(null);
     selectedChannel = null;
     messages = const [];
     error = null;
@@ -321,26 +319,13 @@ class ChatController extends ChangeNotifier {
       );
     }
     final revision = entryRevision;
-    final result = await session.api.request(
-      url,
-      '/api/channels/${Uri.encodeComponent(target.channelId)}/messages/${Uri.encodeComponent(target.id)}/context',
-    );
+    final around = await _messages.context(target.channelId, target.id);
     if (_disposed ||
         entryRevision != revision ||
         selectedChannel?.id != target.channelId) {
       return;
     }
-    messages = _merge(
-      messages,
-      (result['messages'] as List? ?? [])
-          .whereType<Map>()
-          .map(
-            (m) => _withProfile(
-              OchatMessage.fromJson(Map<String, dynamic>.from(m)),
-            ),
-          )
-          .toList(),
-    );
+    messages = _merge(messages, around.map(_withProfile).toList());
     if (messages.any((m) => m.id == target.id)) {
       _viewportAtLatest = false;
       entryTargetMessageId = target.id;
@@ -352,7 +337,7 @@ class ChatController extends ChangeNotifier {
   Future<void> _markSelectedChannelRead(OchatChannel channel) async {
     final url = session.serverUrl;
     final lastMessageId =
-        messages.where((m) => !m.id.startsWith('local-')).lastOrNull?.id ?? '';
+        messages.where((m) => !m.isLocal).lastOrNull?.id ?? '';
     if (url == null || lastMessageId.isEmpty) return;
     if (_readCursors[channel.id] == lastMessageId ||
         _readsInFlight.contains(channel.id)) {
@@ -381,8 +366,7 @@ class ChatController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final result = (await session.api.messages(
-        url,
+      final result = (await _messages.recent(
         channel.id,
       )).map(_withProfile).toList();
       if (selectedChannel?.id == channel.id) {
@@ -491,14 +475,7 @@ class ChatController extends ChangeNotifier {
       final files = result.files.take(5).map((file) {
         final bytes = file.bytes;
         if (bytes == null) throw const ApiException('선택한 파일을 읽을 수 없습니다.');
-        final mimeType = switch (file.extension?.toLowerCase()) {
-          'png' => 'image/png',
-          'jpg' || 'jpeg' => 'image/jpeg',
-          'gif' => 'image/gif',
-          'webp' => 'image/webp',
-          'pdf' => 'application/pdf',
-          _ => 'application/octet-stream',
-        };
+        final mimeType = attachmentMimeType(file.extension);
         return (
           filename: file.name,
           mimeType: mimeType,
@@ -541,7 +518,7 @@ class ChatController extends ChangeNotifier {
     }
     final tempId = '${DateTime.now().microsecondsSinceEpoch}-${user.username}';
     final optimistic = OchatMessage(
-      id: 'local-$tempId',
+      id: '$localMessagePrefix$tempId',
       clientTempId: tempId,
       channelId: channel.id,
       authorUsername: user.username,
@@ -585,9 +562,6 @@ class ChatController extends ChangeNotifier {
   void _transmit(OchatMessage message) {
     final tempId = message.clientTempId!;
     final channelId = message.channelId;
-    final attempt = (_sendAttempts[tempId] ?? 0) + 1;
-    _sendAttempts[tempId] = attempt;
-    _sendTimers.remove(tempId)?.cancel();
     void fail(String reason) {
       if (_disposed || selectedChannel?.id != channelId) return;
       if (!messages.any((m) => m.clientTempId == tempId && m.isPending)) return;
@@ -602,39 +576,23 @@ class ChatController extends ChangeNotifier {
       notifyListeners();
     }
 
-    _sendTimers[tempId] = Timer(const Duration(seconds: 15), () {
-      _sendTimers.remove(tempId);
-      fail('전송 확인 시간이 초과됐습니다. 메시지를 길게 눌러 재전송해주세요.');
-    });
-    _socket?.emitWithAck(
-      'send-message',
-      {
-        'channelId': channelId,
-        'content': message.content,
-        'clientTempId': tempId,
-        'parentMessageId': ?message.parentMessageId,
-        if (message.attachments.isNotEmpty)
-          'attachments': message.attachments
-              .map((attachment) => attachment.toJson())
-              .toList(),
-      },
-      ack: (data) {
-        if (_sendAttempts[tempId] != attempt) return;
-        _sendTimers.remove(tempId)?.cancel();
-        if (_disposed || selectedChannel?.id != channelId) return;
-        if (data is Map && data['success'] == true && data['message'] is Map) {
-          messages = _merge(messages, [
-            OchatMessage.fromJson(Map<String, dynamic>.from(data['message'])),
-          ]);
-        } else {
-          final reason = data is Map
-              ? (data['error'] ?? '메시지 전송 실패').toString()
-              : '메시지 전송 실패';
-          fail(reason);
-        }
-        notifyListeners();
-      },
+    final attempt = _sends.begin(
+      tempId,
+      () => fail('전송 확인 시간이 초과됐습니다. 메시지를 길게 눌러 재전송해주세요.'),
     );
+    _socket?.sendMessage(message, (ack) {
+      // 재전송으로 새 시도가 시작됐다면 이전 시도의 늦은 응답은 버린다.
+      if (!_sends.isCurrent(tempId, attempt)) return;
+      _sends.answered(tempId);
+      if (_disposed || selectedChannel?.id != channelId) return;
+      final confirmed = ack.message;
+      if (confirmed != null) {
+        messages = _merge(messages, [confirmed]);
+      } else {
+        fail(ack.error ?? '메시지 전송 실패');
+      }
+      notifyListeners();
+    });
     _refreshTimer?.cancel();
     _refreshTimer = Timer(
       const Duration(milliseconds: 700),
@@ -642,181 +600,140 @@ class ChatController extends ChangeNotifier {
     );
   }
 
+  /// 메시지를 합치고, 서버가 확정한 전송 건의 제한 시간 타이머를 정리한다.
   List<OchatMessage> _merge(
     List<OchatMessage> existing,
     List<OchatMessage> incoming,
   ) {
-    final byId = <String, OchatMessage>{
-      for (final message in existing) message.id: message,
-    };
-    final serverTempIds = incoming
-        .map((message) => message.clientTempId)
-        .whereType<String>()
-        .toSet();
-    for (final id in serverTempIds) {
-      _sendTimers.remove(id)?.cancel();
-      _sendAttempts.remove(id);
-    }
-    byId.removeWhere(
-      (_, message) =>
-          message.clientTempId != null &&
-          serverTempIds.contains(message.clientTempId),
-    );
-    for (final message in incoming) {
-      byId[message.id] = message;
-    }
-    final result = byId.values.toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    return result;
+    _sends.confirm(confirmedTempIds(incoming));
+    return mergeMessages(existing, incoming);
   }
 
   void _connectSocket() {
     final url = session.serverUrl;
     if (url == null || _socket != null) return;
-    final options = <String, dynamic>{
-      'path': '/socket.io',
-      'transports': ['websocket'],
-      'autoConnect': true,
-      'reconnection': true,
-      if (session.api.cookie != null)
-        'extraHeaders': {'Cookie': session.api.cookie!},
-    };
-    _socket = io.io(url, options);
-    _socket!.onConnect((_) {
-      _announcedActiveChannel = null;
-      if (selectedChannel != null) {
-        _socket!.emit('join-channel', {'channelId': selectedChannel!.id});
-      }
-      refreshUnreadChannelCounts();
-      synchronizeMessages();
-      setViewportAtLatest(_viewportAtLatest);
-    });
-    _socket!.on('new-message', (data) {
-      if (data is! Map) return;
-      final message = _withProfile(
-        OchatMessage.fromJson(Map<String, dynamic>.from(data)),
-      );
-      if (message.channelId == selectedChannel?.id) {
-        messages = _merge(messages, [message]);
-        refreshUnreadChannelCounts();
-        notifyListeners();
-      } else {
-        refreshUnreadChannelCounts();
-      }
-    });
-    for (final event in ['message-edited', 'message-deleted']) {
-      _socket!.on(event, (data) {
-        if (data is! Map) return;
-        final message = OchatMessage.fromJson(Map<String, dynamic>.from(data));
-        if (message.channelId == selectedChannel?.id) {
-          messages = _merge(messages, [message]);
-          notifyListeners();
-        }
-      });
-    }
-    _socket!.on('ai-stream-start', (data) {
-      if (data is! Map || data['channelId'] != selectedChannel?.id) return;
-      aiBusy = true;
-      messages = _merge(messages, [
-        OchatMessage(
-          id: data['messageId'].toString(),
-          channelId: data['channelId'].toString(),
-          authorUsername: 'ai-assistant',
-          authorDisplayName: 'AI 비서',
-          content: '',
-          createdAt: DateTime.now(),
-        ),
-      ]);
-      notifyListeners();
-    });
-    _socket!.on('ai-stream-chunk', (data) {
-      if (data is! Map) return;
-      messages = messages
-          .map(
-            (m) => m.id == data['messageId']
-                ? m.copyWith(
-                    content: m.content + (data['chunk'] ?? '').toString(),
-                  )
-                : m,
-          )
-          .toList();
-      notifyListeners();
-    });
-    _socket!.on('ai-stream-end', (data) {
-      if (data is! Map) return;
-      aiBusy = false;
-      messages = messages
-          .map(
-            (m) => m.id == data['messageId']
-                ? m.copyWith(
-                    content: data['fullContent']?.toString() ?? m.content,
-                  )
-                : m,
-          )
-          .toList();
-      notifyListeners();
-    });
-    _socket!.on('ai-stream-cancel', (_) {
-      aiBusy = false;
-      notifyListeners();
-    });
-    _socket!.on('ai-error', (data) {
-      aiBusy = false;
-      error = data is Map ? data['error']?.toString() : 'AI 요청에 실패했습니다.';
-      notifyListeners();
-    });
-    _socket!.on('kicked', (_) => session.logout());
-    _socket!.on('user-profile-updated', (_) async {
-      await _refreshProfiles();
-      messages = messages.map(_withProfile).toList();
-      notifyListeners();
-    });
-    _socket!.on('messages-read', (data) {
-      if (data is Map && data['channelId'] == selectedChannel?.id) {
-        loadMessages(selectedChannel!);
-      }
-    });
-    _socket!.on('channel-members-changed', (_) => refreshChannels());
-    _socket!.on('unread-summary-changed', (_) => refreshUnreadChannelCounts());
-    _socket!.on('channel-message-hint', (_) => refreshUnreadChannelCounts());
-    _socket!.on('channel-created', (_) => refreshChannels());
-    _socket!.on('channel-renamed', (_) => refreshChannels());
-    _socket!.on('channel-deleted', (_) => refreshChannels());
-    _socket!.on('online-users', (data) {
-      if (data is List) {
-        onlineUsernames = data
-            .whereType<Map>()
-            .map((value) => value['username']?.toString() ?? '')
-            .where((username) => username.isNotEmpty)
-            .toSet();
-        notifyListeners();
-      }
-    });
+    _socket = ChatSocket(
+      serverUrl: url,
+      cookie: session.api.cookie,
+      listener: this,
+    );
   }
 
+  @override
+  void onSocketConnected() {
+    _announcedActiveChannel = null;
+    final channel = selectedChannel;
+    if (channel != null) _socket?.joinChannel(channel.id);
+    refreshUnreadChannelCounts();
+    synchronizeMessages();
+    setViewportAtLatest(_viewportAtLatest);
+  }
+
+  @override
+  void onNewMessage(OchatMessage message) {
+    if (message.channelId == selectedChannel?.id) {
+      messages = _merge(messages, [_withProfile(message)]);
+      notifyListeners();
+    }
+    refreshUnreadChannelCounts();
+  }
+
+  @override
+  void onMessageChanged(OchatMessage message) {
+    if (message.channelId != selectedChannel?.id) return;
+    messages = _merge(messages, [message]);
+    notifyListeners();
+  }
+
+  @override
+  void onMessagesRead(String channelId) {
+    final channel = selectedChannel;
+    if (channel != null && channel.id == channelId) loadMessages(channel);
+  }
+
+  @override
+  void onAiStreamStarted(String channelId, String messageId) {
+    if (channelId != selectedChannel?.id) return;
+    aiBusy = true;
+    messages = _merge(messages, [
+      OchatMessage(
+        id: messageId,
+        channelId: channelId,
+        authorUsername: 'ai-assistant',
+        authorDisplayName: 'AI 비서',
+        content: '',
+        createdAt: DateTime.now(),
+      ),
+    ]);
+    notifyListeners();
+  }
+
+  @override
+  void onAiStreamChunk(String messageId, String chunk) {
+    messages = [
+      for (final m in messages)
+        m.id == messageId ? m.copyWith(content: m.content + chunk) : m,
+    ];
+    notifyListeners();
+  }
+
+  @override
+  void onAiStreamEnded(String messageId, String? fullContent) {
+    aiBusy = false;
+    messages = [
+      for (final m in messages)
+        m.id == messageId ? m.copyWith(content: fullContent ?? m.content) : m,
+    ];
+    notifyListeners();
+  }
+
+  @override
+  void onAiStreamCancelled() {
+    aiBusy = false;
+    notifyListeners();
+  }
+
+  @override
+  void onAiError(String? message) {
+    aiBusy = false;
+    error = message;
+    notifyListeners();
+  }
+
+  @override
+  void onChannelsChanged() => refreshChannels();
+
+  @override
+  void onUnreadChanged() => refreshUnreadChannelCounts();
+
+  @override
+  void onOnlineUsers(Set<String> usernames) {
+    onlineUsernames = usernames;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> onProfileUpdated() async {
+    await _refreshProfiles();
+    messages = messages.map(_withProfile).toList();
+    notifyListeners();
+  }
+
+  @override
+  void onKicked() => session.logout();
+
   Future<void> loadOlder() async {
-    if (loadingOlder ||
-        !hasOlder ||
-        messages.isEmpty ||
-        selectedChannel == null) {
+    final channel = selectedChannel;
+    if (loadingOlder || !hasOlder || messages.isEmpty || channel == null) {
       return;
     }
-    final channel = selectedChannel!;
     loadingOlder = true;
     notifyListeners();
     try {
-      final result = await session.api.request(
-        session.serverUrl!,
-        '/api/channels/${Uri.encodeComponent(channel.id)}/messages?before=${Uri.encodeQueryComponent(messages.first.createdAt.toUtc().toIso8601String())}&limit=50',
-      );
+      final page = await _messages.before(channel.id, messages.first.createdAt);
       if (selectedChannel?.id != channel.id) return;
-      messages = _merge(
-        messages,
-        (result['messages'] as List? ?? [])
-            .map((v) => OchatMessage.fromJson(Map<String, dynamic>.from(v)))
-            .toList(),
-      );
-      hasOlder = result['hasMore'] == true;
+      messages = _merge(messages, page.messages);
+      hasOlder = page.hasMore;
     } catch (_) {
       error = '이전 메시지를 불러오지 못했습니다.';
     } finally {
@@ -830,40 +747,21 @@ class ChatController extends ChangeNotifier {
     if (newIndex > oldIndex) newIndex--;
     final moved = reordered.removeAt(oldIndex);
     reordered.insert(newIndex, moved);
-    await session.api.request(
-      session.serverUrl!,
-      '/api/channels/order',
-      method: 'PUT',
-      body: {'orderedIds': reordered.map((c) => c.id).toList()},
-    );
+    await _messages.reorderChannels([for (final c in reordered) c.id]);
     channels = reordered;
     notifyListeners();
   }
 
-  void summarize() {
-    if (!connected || selectedChannel == null || aiBusy) return;
-    aiBusy = true;
-    _socket!.emit('summarize-unread', {'channelId': selectedChannel!.id});
-    notifyListeners();
-  }
-
   Future<void> editMessage(OchatMessage message, String content) async {
-    await session.api.request(
-      session.serverUrl!,
-      '/api/messages/${Uri.encodeComponent(message.id)}',
-      method: 'PATCH',
-      body: {'content': content},
-    );
-    if (selectedChannel != null) await loadMessages(selectedChannel!);
+    await _messages.edit(message.id, content);
+    final channel = selectedChannel;
+    if (channel != null) await loadMessages(channel);
   }
 
   Future<void> deleteMessage(OchatMessage message) async {
-    await session.api.request(
-      session.serverUrl!,
-      '/api/messages/${Uri.encodeComponent(message.id)}',
-      method: 'DELETE',
-    );
-    if (selectedChannel != null) await loadMessages(selectedChannel!);
+    await _messages.delete(message.id);
+    final channel = selectedChannel;
+    if (channel != null) await loadMessages(channel);
   }
 
   @override
@@ -872,11 +770,7 @@ class ChatController extends ChangeNotifier {
     _refreshTimer?.cancel();
     _unreadRefreshTimer?.cancel();
     _socket?.dispose();
-    for (final timer in _sendTimers.values) {
-      timer.cancel();
-    }
-    _sendTimers.clear();
-    _sendAttempts.clear();
+    _sends.dispose();
     super.dispose();
   }
 }
