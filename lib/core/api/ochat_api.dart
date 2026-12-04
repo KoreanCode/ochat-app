@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:http/http.dart' as http;
+import '../models/json_helpers.dart';
 import '../models/ochat_models.dart';
 import '../network/api_errors.dart';
 import '../network/dio_http_client.dart';
@@ -101,60 +102,44 @@ class OchatApi {
     String? displayName,
     String? avatar,
   }) async {
-    final response = await _client.put(
-      Uri.parse('$serverUrl/api/auth/profile'),
-      headers: headers,
-      body: jsonEncode({'displayName': ?displayName, 'avatar': ?avatar}),
+    final data = await _call(
+      'PUT',
+      '$serverUrl/api/auth/profile',
+      body: {'displayName': ?displayName, 'avatar': ?avatar},
+      fallback: '프로필을 저장하지 못했습니다.',
     );
-    _throwForResponse(response, '프로필을 저장하지 못했습니다.');
-    final data = _decode(response);
-    if (data['user'] is Map) {
-      return OchatUser.fromJson(Map<String, dynamic>.from(data['user'] as Map));
-    }
-    final current = await currentUser(serverUrl);
-    return current;
+    final user = jsonMap(data['user']);
+    return user == null ? currentUser(serverUrl) : OchatUser.fromJson(user);
   }
 
   Future<void> changePassword(
     String serverUrl, {
     required String currentPassword,
     required String newPassword,
-  }) async {
-    final response = await _client.post(
-      Uri.parse('$serverUrl/api/auth/change-password'),
-      headers: headers,
-      body: jsonEncode({
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-      }),
-    );
-    _throwForResponse(response, '비밀번호를 변경하지 못했습니다.');
-  }
+  }) => _call(
+    'POST',
+    '$serverUrl/api/auth/change-password',
+    body: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    fallback: '비밀번호를 변경하지 못했습니다.',
+  );
 
-  Future<OchatDashboardSummary> dashboardSummary(String serverUrl) async {
-    final response = await _client.get(
-      Uri.parse('$serverUrl/api/dashboard/summary?todoLimit=4&messageLimit=6'),
-      headers: headers,
-    );
-    _throwForResponse(response, '홈 정보를 불러오지 못했습니다.');
-    return OchatDashboardSummary.fromJson(_decode(response));
-  }
+  Future<OchatDashboardSummary> dashboardSummary(String serverUrl) async =>
+      OchatDashboardSummary.fromJson(
+        await _call(
+          'GET',
+          '$serverUrl/api/dashboard/summary?todoLimit=4&messageLimit=6',
+          fallback: '홈 정보를 불러오지 못했습니다.',
+        ),
+      );
 
-  Future<List<OchatSchedule>> mySchedules(String serverUrl) async {
-    final response = await _client.get(
-      Uri.parse('$serverUrl/api/schedules/mine'),
-      headers: headers,
-    );
-    _throwForResponse(response, '일정을 불러오지 못했습니다.');
-    final values = _decode(response)['schedules'];
-    if (values is! List) return const [];
-    return values
-        .whereType<Map>()
-        .map(
-          (value) => OchatSchedule.fromJson(Map<String, dynamic>.from(value)),
-        )
-        .toList();
-  }
+  Future<List<OchatSchedule>> mySchedules(String serverUrl) async => jsonList(
+    (await _call(
+      'GET',
+      '$serverUrl/api/schedules/mine',
+      fallback: '일정을 불러오지 못했습니다.',
+    ))['schedules'],
+    OchatSchedule.fromJson,
+  );
 
   Future<OchatSchedule> saveSchedule(
     String serverUrl, {
@@ -164,31 +149,27 @@ class OchatApi {
     required DateTime endAt,
     required String channelId,
   }) async {
-    final uri = Uri.parse(
+    final data = await _call(
+      id == null ? 'POST' : 'PUT',
       '$serverUrl/api/schedules${id == null ? '' : '/${Uri.encodeComponent(id)}'}',
+      body: {
+        'content': content,
+        'scheduledAt': scheduledAt.toUtc().toIso8601String(),
+        'endAt': endAt.toUtc().toIso8601String(),
+        'channelId': channelId,
+      },
+      fallback: '일정을 저장하지 못했습니다.',
     );
-    final body = jsonEncode({
-      'content': content,
-      'scheduledAt': scheduledAt.toUtc().toIso8601String(),
-      'endAt': endAt.toUtc().toIso8601String(),
-      'channelId': channelId,
-    });
-    final response = id == null
-        ? await _client.post(uri, headers: headers, body: body)
-        : await _client.put(uri, headers: headers, body: body);
-    _throwForResponse(response, '일정을 저장하지 못했습니다.');
-    final value = _decode(response)['schedule'];
-    if (value is! Map) throw const ApiException('저장된 일정 정보를 받지 못했습니다.');
-    return OchatSchedule.fromJson(Map<String, dynamic>.from(value));
+    final value = jsonMap(data['schedule']);
+    if (value == null) throw const ApiException('저장된 일정 정보를 받지 못했습니다.');
+    return OchatSchedule.fromJson(value);
   }
 
-  Future<void> deleteSchedule(String serverUrl, String id) async {
-    final response = await _client.delete(
-      Uri.parse('$serverUrl/api/schedules/${Uri.encodeComponent(id)}'),
-      headers: headers,
-    );
-    _throwForResponse(response, '일정을 삭제하지 못했습니다.');
-  }
+  Future<void> deleteSchedule(String serverUrl, String id) => _call(
+    'DELETE',
+    '$serverUrl/api/schedules/${Uri.encodeComponent(id)}',
+    fallback: '일정을 삭제하지 못했습니다.',
+  );
 
   Future<({List<OchatDriveFolder> folders, List<OchatDriveFile> files})>
   driveBrowse(
@@ -197,26 +178,22 @@ class OchatApi {
     String? folderId,
     String query = '',
   }) async {
-    final params = <String, String>{
-      'view': view,
-      'folderId': ?folderId,
-      if (query.isNotEmpty) 'q': query,
-    };
-    final response = await _client.get(
-      Uri.parse('$serverUrl/api/drive/browse').replace(queryParameters: params),
-      headers: headers,
+    final data = await _call(
+      'GET',
+      Uri.parse('$serverUrl/api/drive/browse')
+          .replace(
+            queryParameters: <String, String>{
+              'view': view,
+              'folderId': ?folderId,
+              if (query.isNotEmpty) 'q': query,
+            },
+          )
+          .toString(),
+      fallback: '파일 목록을 불러오지 못했습니다.',
     );
-    _throwForResponse(response, '파일 목록을 불러오지 못했습니다.');
-    final data = _decode(response);
     return (
-      folders: (data['folders'] as List? ?? const [])
-          .whereType<Map>()
-          .map((v) => OchatDriveFolder.fromJson(Map<String, dynamic>.from(v)))
-          .toList(),
-      files: (data['files'] as List? ?? const [])
-          .whereType<Map>()
-          .map((v) => OchatDriveFile.fromJson(Map<String, dynamic>.from(v)))
-          .toList(),
+      folders: jsonList(data['folders'], OchatDriveFolder.fromJson),
+      files: jsonList(data['files'], OchatDriveFile.fromJson),
     );
   }
 
@@ -242,19 +219,13 @@ class OchatApi {
     _throwForResponse(response, '파일을 업로드하지 못했습니다.');
   }
 
-  Future<void> toggleDriveFavorite(
-    String serverUrl,
-    OchatDriveFile file,
-  ) async {
-    final response = await _client.put(
-      Uri.parse(
+  Future<void> toggleDriveFavorite(String serverUrl, OchatDriveFile file) =>
+      _call(
+        'PUT',
         '$serverUrl/api/drive/files/${Uri.encodeComponent(file.id)}/favorite',
-      ),
-      headers: headers,
-      body: jsonEncode({'favorite': !file.isFavorite}),
-    );
-    _throwForResponse(response, '즐겨찾기를 변경하지 못했습니다.');
-  }
+        body: {'favorite': !file.isFavorite},
+        fallback: '즐겨찾기를 변경하지 못했습니다.',
+      );
 
   /// 인증이 필요한 파일 본문을 받는다.
   ///
@@ -295,36 +266,18 @@ class OchatApi {
     return response.bodyBytes;
   }
 
-  Future<http.Response> _todoResponse(
-    String url, {
-    String method = 'GET',
-    Map<String, dynamic>? body,
-    CancelToken? cancelToken,
-  }) async {
-    final request = http.Request(method, Uri.parse(url));
-    request.headers.addAll(headers);
-    if (body != null) request.body = jsonEncode(body);
-    return http.Response.fromStream(
-      await _client.sendWithToken(request, cancelToken: cancelToken),
-    );
-  }
-
   Future<List<OchatTodo>> todos(
     String serverUrl, {
     CancelToken? cancelToken,
-  }) async {
-    final response = await _todoResponse(
+  }) async => jsonList(
+    (await _call(
+      'GET',
       '$serverUrl/api/todos',
+      fallback: '할 일을 불러오지 못했습니다.',
       cancelToken: cancelToken,
-    );
-    _throwForResponse(response, '할 일을 불러오지 못했습니다.');
-    final values = _decode(response)['todos'];
-    if (values is! List) return const [];
-    return values
-        .whereType<Map>()
-        .map((value) => OchatTodo.fromJson(Map<String, dynamic>.from(value)))
-        .toList();
-  }
+    ))['todos'],
+    OchatTodo.fromJson,
+  );
 
   Future<OchatTodo> saveTodo(
     String serverUrl, {
@@ -340,12 +293,11 @@ class OchatApi {
     final dueDateValue = dueDate == null
         ? null
         : '${dueDate.year.toString().padLeft(4, '0')}-${dueDate.month.toString().padLeft(2, '0')}-${dueDate.day.toString().padLeft(2, '0')}';
-    final endpoint = id == null
-        ? '$serverUrl/api/todos'
-        : '$serverUrl/api/todos/${Uri.encodeComponent(id)}';
-    final response = await _todoResponse(
-      endpoint,
-      method: id == null ? 'POST' : 'PUT',
+    final data = await _call(
+      id == null ? 'POST' : 'PUT',
+      id == null
+          ? '$serverUrl/api/todos'
+          : '$serverUrl/api/todos/${Uri.encodeComponent(id)}',
       cancelToken: cancelToken,
       body: {
         'title': title,
@@ -356,39 +308,35 @@ class OchatApi {
         // Creation always starts active in the existing server contract.
         if (id != null && status != null) 'status': status,
       },
+      fallback: '할 일을 저장하지 못했습니다.',
     );
-    _throwForResponse(response, '할 일을 저장하지 못했습니다.');
-    final todo = _decode(response)['todo'];
-    if (todo is! Map) throw const ApiException('저장된 할 일 정보를 받지 못했습니다.');
-    return OchatTodo.fromJson(Map<String, dynamic>.from(todo));
+    final todo = jsonMap(data['todo']);
+    if (todo == null) throw const ApiException('저장된 할 일 정보를 받지 못했습니다.');
+    return OchatTodo.fromJson(todo);
   }
 
   Future<void> deleteTodo(
     String serverUrl,
     String id, {
     CancelToken? cancelToken,
-  }) async {
-    final response = await _todoResponse(
-      '$serverUrl/api/todos/${Uri.encodeComponent(id)}',
-      method: 'DELETE',
-      cancelToken: cancelToken,
-    );
-    _throwForResponse(response, '할 일을 삭제하지 못했습니다.');
-  }
+  }) => _call(
+    'DELETE',
+    '$serverUrl/api/todos/${Uri.encodeComponent(id)}',
+    fallback: '할 일을 삭제하지 못했습니다.',
+    cancelToken: cancelToken,
+  );
 
   Future<List<OchatChannel>> channels(String serverUrl) async {
-    final response = await _client.get(
-      Uri.parse('$serverUrl/api/channels'),
-      headers: headers,
-    );
-    _throwForResponse(response, '채널 목록을 불러오지 못했습니다.');
-    final values = _decode(response)['channels'];
+    final values = (await _call(
+      'GET',
+      '$serverUrl/api/channels',
+      fallback: '채널 목록을 불러오지 못했습니다.',
+    ))['channels'];
     if (values is! List) throw const ApiException('채널 목록 응답이 올바르지 않습니다.');
-    return values
-        .whereType<Map>()
-        .map((value) => OchatChannel.fromJson(Map<String, dynamic>.from(value)))
-        .where((channel) => channel.id.isNotEmpty)
-        .toList();
+    return jsonList(
+      values,
+      OchatChannel.fromJson,
+    ).where((channel) => channel.id.isNotEmpty).toList();
   }
 
   Future<OchatChannel> createChannel(
@@ -422,37 +370,24 @@ class OchatApi {
     );
   }
 
-  Future<List<OchatUser>> users(String serverUrl) async {
-    final response = await _client.get(
-      Uri.parse('$serverUrl/api/users'),
-      headers: headers,
-    );
-    _throwForResponse(response, '참여자 목록을 불러오지 못했습니다.');
-    final values = _decode(response)['users'];
-    if (values is! List) return const [];
-    return values
-        .whereType<Map>()
-        .map((value) => OchatUser.fromJson(Map<String, dynamic>.from(value)))
-        .where((user) => user.username.isNotEmpty)
-        .toList();
-  }
+  Future<List<OchatUser>> users(String serverUrl) async => jsonList(
+    (await _call(
+      'GET',
+      '$serverUrl/api/users',
+      fallback: '참여자 목록을 불러오지 못했습니다.',
+    ))['users'],
+    OchatUser.fromJson,
+  ).where((user) => user.username.isNotEmpty).toList();
 
-  Future<List<OchatDmChannel>> directChannels(String serverUrl) async {
-    final response = await _client.get(
-      Uri.parse('$serverUrl/api/dm/channels'),
-      headers: headers,
-    );
-    _throwForResponse(response, 'DM 목록을 불러오지 못했습니다.');
-    final values = _decode(response)['channels'];
-    if (values is! List) return const [];
-    return values
-        .whereType<Map>()
-        .map(
-          (value) => OchatDmChannel.fromJson(Map<String, dynamic>.from(value)),
-        )
-        .where((channel) => channel.id.isNotEmpty)
-        .toList();
-  }
+  Future<List<OchatDmChannel>> directChannels(String serverUrl) async =>
+      jsonList(
+        (await _call(
+          'GET',
+          '$serverUrl/api/dm/channels',
+          fallback: 'DM 목록을 불러오지 못했습니다.',
+        ))['channels'],
+        OchatDmChannel.fromJson,
+      ).where((channel) => channel.id.isNotEmpty).toList();
 
   Future<Map<String, int>> unreadChannelCounts(String serverUrl) async {
     final response = await _client.get(
@@ -517,12 +452,11 @@ class OchatApi {
   }
 
   Future<Set<String>> onlineUsernames(String serverUrl) async {
-    final response = await _client.get(
-      Uri.parse('$serverUrl/api/users/online'),
-      headers: headers,
-    );
-    _throwForResponse(response, '접속 상태를 불러오지 못했습니다.');
-    final values = _decode(response)['users'];
+    final values = (await _call(
+      'GET',
+      '$serverUrl/api/users/online',
+      fallback: '접속 상태를 불러오지 못했습니다.',
+    ))['users'];
     if (values is! List) return const {};
     return values
         .whereType<Map>()
@@ -535,74 +469,75 @@ class OchatApi {
     String serverUrl,
     List<({String filename, String mimeType, String base64})> files,
   ) async {
-    final response = await _client.post(
-      Uri.parse('$serverUrl/api/files/upload-base64'),
-      headers: headers,
-      body: jsonEncode({
-        'files': files
-            .map(
-              (file) => {
+    final attachments = jsonList(
+      (await _call(
+        'POST',
+        '$serverUrl/api/files/upload-base64',
+        body: {
+          'files': [
+            for (final file in files)
+              {
                 'filename': file.filename,
                 'mimeType': file.mimeType,
                 'base64': file.base64,
               },
-            )
-            .toList(),
-      }),
+          ],
+        },
+        fallback: '파일을 업로드하지 못했습니다.',
+      ))['attachments'],
+      OchatAttachment.fromJson,
     );
-    _throwForResponse(response, '파일을 업로드하지 못했습니다.');
-    final values = _decode(response)['attachments'];
-    if (values is! List || values.isEmpty) {
+    if (attachments.isEmpty) {
       throw const ApiException('업로드된 파일 정보를 받지 못했습니다.');
     }
-    return values
-        .whereType<Map>()
-        .map(
-          (value) => OchatAttachment.fromJson(Map<String, dynamic>.from(value)),
-        )
-        .toList();
+    return attachments;
   }
 
   Future<String> openDirectMessage(
     String serverUrl,
     String targetUsername,
   ) async {
-    final response = await _client.post(
-      Uri.parse('$serverUrl/api/dm/open'),
-      headers: headers,
-      body: jsonEncode({'targetUsername': targetUsername}),
-    );
-    _throwForResponse(response, '대화를 시작하지 못했습니다.');
-    final channelId = _decode(response)['channelId']?.toString();
+    final channelId = (await _call(
+      'POST',
+      '$serverUrl/api/dm/open',
+      body: {'targetUsername': targetUsername},
+      fallback: '대화를 시작하지 못했습니다.',
+    ))['channelId']?.toString();
     if (channelId == null || channelId.isEmpty) {
       throw const ApiException('DM 채널 정보를 받지 못했습니다.');
     }
     return channelId;
   }
 
+  /// 채널의 최근 메시지(오래된 것부터).
   Future<List<OchatMessage>> messages(
     String serverUrl,
     String channelId,
-  ) async {
-    final response = await _client.get(
-      Uri.parse(
-        '$serverUrl/api/channels/${Uri.encodeComponent(channelId)}/messages',
-      ),
-      headers: headers,
+  ) async => jsonList(
+    (await _call(
+      'GET',
+      '$serverUrl/api/channels/${Uri.encodeComponent(channelId)}/messages',
+      fallback: '메시지를 불러오지 못했습니다.',
+    ))['messages'],
+    OchatMessage.fromJson,
+  )..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  /// 응답 본문에 `success: true`가 있어야 성공으로 보는 표준 JSON 호출.
+  Future<Map<String, dynamic>> _call(
+    String method,
+    String url, {
+    Map<String, dynamic>? body,
+    required String fallback,
+    CancelToken? cancelToken,
+  }) async {
+    final request = http.Request(method, Uri.parse(url));
+    request.headers.addAll(headers);
+    if (body != null) request.body = jsonEncode(body);
+    final response = await http.Response.fromStream(
+      await _client.sendWithToken(request, cancelToken: cancelToken),
     );
-    _throwForResponse(response, '메시지를 불러오지 못했습니다.');
-    final values = _decode(response)['messages'];
-    if (values is! List) return const [];
-    final messages =
-        values
-            .whereType<Map>()
-            .map(
-              (value) =>
-                  OchatMessage.fromJson(Map<String, dynamic>.from(value)),
-            )
-            .toList()
-          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    return messages;
+    _throwForResponse(response, fallback);
+    return _decode(response);
   }
 
   void _throwForResponse(http.Response response, String fallback) {

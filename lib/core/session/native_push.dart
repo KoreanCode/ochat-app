@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ochat_session.dart';
+import 'session_api.dart';
 
 class NativePush {
   static const channel = MethodChannel('ochat/push');
@@ -72,30 +73,25 @@ class NativePush {
     }
     final p = await SharedPreferences.getInstance();
     try {
-      final result = await session.api.request(
-        session.serverUrl!,
-        '/api/push/register',
-        method: 'POST',
-        body: {
-          'token': token,
-          'platform': Platform.isIOS ? 'ios' : 'android',
-          'appId': Platform.isIOS
-              ? 'com.orangefactory.ochatApp'
-              : 'com.orangefactory.ochat_app',
-          'preferences': {
-            'enabled': p.getBool('settings.notifications.enabled') ?? true,
-            'sound': p.getBool('settings.notifications.sound') ?? true,
-            'mention': p.getBool('settings.notifications.mentions') ?? true,
-            'dm': p.getBool('settings.notifications.dm') ?? true,
-            'channel': p.getBool('settings.notifications.channel') ?? false,
-            'dndEnabled': p.getBool('settings.notifications.dnd') ?? false,
-            'scheduleStart':
-                p.getString('settings.notifications.start') ?? '09:00',
-            'scheduleEnd': p.getString('settings.notifications.end') ?? '18:00',
-            'timezoneOffsetMinutes': -DateTime.now().timeZoneOffset.inMinutes,
-          },
+      final result = await SessionApi(session).post('/api/push/register', {
+        'token': token,
+        'platform': Platform.isIOS ? 'ios' : 'android',
+        'appId': Platform.isIOS
+            ? 'com.orangefactory.ochatApp'
+            : 'com.orangefactory.ochat_app',
+        'preferences': {
+          'enabled': p.getBool('settings.notifications.enabled') ?? true,
+          'sound': p.getBool('settings.notifications.sound') ?? true,
+          'mention': p.getBool('settings.notifications.mentions') ?? true,
+          'dm': p.getBool('settings.notifications.dm') ?? true,
+          'channel': p.getBool('settings.notifications.channel') ?? false,
+          'dndEnabled': p.getBool('settings.notifications.dnd') ?? false,
+          'scheduleStart':
+              p.getString('settings.notifications.start') ?? '09:00',
+          'scheduleEnd': p.getString('settings.notifications.end') ?? '18:00',
+          'timezoneOffsetMinutes': -DateTime.now().timeZoneOffset.inMinutes,
         },
-      );
+      });
       status = result['configured'] == true
           ? '서버 등록 완료'
           : '기기 등록 완료 · 서버 푸시 설정 필요';
@@ -106,12 +102,10 @@ class NativePush {
 
   Future<void> unregister() async {
     if (token == null || session.serverUrl == null) return;
-    await session.api.request(
-      session.serverUrl!,
-      '/api/push/register',
-      method: 'DELETE',
-      body: {'token': token, 'platform': Platform.isIOS ? 'ios' : 'android'},
-    );
+    await SessionApi(session).delete('/api/push/register', {
+      'token': token,
+      'platform': Platform.isIOS ? 'ios' : 'android',
+    });
     token = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('nativePush.token');
