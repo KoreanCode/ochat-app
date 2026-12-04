@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../core/data/user_repository.dart';
 import '../../core/models/ochat_models.dart';
+import '../../core/session/session_api.dart';
 import '../../core/widgets/action_dialogs.dart';
 import 'chat_controller.dart';
+import 'data/channel_repository.dart';
+import 'domain/channel_models.dart';
 
 class ChannelSettingsPage extends StatefulWidget {
   const ChannelSettingsPage({
@@ -16,14 +20,13 @@ class ChannelSettingsPage extends StatefulWidget {
 }
 
 class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
-  List<dynamic> members = [];
+  List<ChannelMember> members = [];
   bool busy = false, muted = false;
-  String get base => '/api/channels/${Uri.encodeComponent(widget.channel.id)}';
-  bool get owner => members.any(
-    (m) =>
-        m['username'] == widget.chat.session.user?.username &&
-        m['role'] == 'owner',
-  );
+  late final _api = SessionApi(widget.chat.session);
+  late final _channels = ChannelRepository(_api);
+  String get _id => widget.channel.id;
+  String? get _me => widget.chat.session.user?.username;
+  bool get owner => members.any((m) => m.username == _me && m.isOwner);
   @override
   void initState() {
     super.initState();
@@ -32,31 +35,27 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
 
   Future<void> load() async {
     try {
-      final s = widget.chat.session;
-      if (widget.channel.isPrivate) {
-        final data = await s.api.request(s.serverUrl!, '$base/members');
-        members = data['members'] ?? [];
+      final loadedMembers = widget.channel.isPrivate
+          ? await _channels.members(_id)
+          : const <ChannelMember>[];
+      final loadedMuted = await _channels.isMuted(_id);
+      if (mounted) {
+        setState(() {
+          members = loadedMembers;
+          muted = loadedMuted;
+        });
       }
-      final data = await s.api.request(s.serverUrl!, '/api/notification-mutes');
-      muted = (data['mutedChannelIds'] as List? ?? []).contains(
-        widget.channel.id,
-      );
-      if (mounted) setState(() {});
     } catch (e) {
       if (mounted) showFailure(context, e);
     }
   }
 
-  Future<void> call(
-    String path,
-    String method, [
-    Map<String, dynamic>? body,
-  ]) async {
+  /// 변경 요청을 보내고 화면을 다시 불러온다. 진행 중에는 중복 요청을 막는다.
+  Future<void> call(Future<void> Function() action) async {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final s = widget.chat.session;
-      await s.api.request(s.serverUrl!, path, method: method, body: body);
+      await action();
       await load();
     } catch (e) {
       if (mounted) showFailure(context, e);
@@ -67,8 +66,7 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
 
   Future<void> invite() async {
     try {
-      final s = widget.chat.session;
-      final users = await s.api.users(s.serverUrl!);
+      final users = await UserRepository(_api).people();
       if (!mounted) return;
       final name = await showModalBottomSheet<String>(
         context: context,
@@ -78,9 +76,7 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
           child: ListView(
             children: [
               for (final u in users.where(
-                (u) =>
-                    u.username != 'ai-assistant' &&
-                    !members.any((m) => m['username'] == u.username),
+                (u) => !members.any((m) => m.username == u.username),
               ))
                 ListTile(
                   title: Text(u.displayName),
@@ -91,9 +87,7 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
         ),
       );
       if (name != null) {
-        await call('$base/members', 'POST', {
-          'usernames': [name],
-        });
+        await call(() => _channels.invite(_id, [name]));
       }
     } catch (e) {
       if (mounted) showFailure(context, e);
@@ -115,11 +109,7 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
           ),
           onTap: busy
               ? null
-              : () => call(
-                  '/api/notification-mutes/${Uri.encodeComponent(widget.channel.id)}',
-                  muted ? 'DELETE' : 'PUT',
-                  muted ? null : {'muted': true},
-                ),
+              : () => call(() => _channels.setMuted(_id, !muted)),
         ),
         ListTile(
           title: const Text('나만의 채널 별칭'),
@@ -130,7 +120,7 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
               initial: widget.channel.label,
             );
             if (value != null) {
-              await call('$base/alias', 'PUT', {'alias': value});
+              await call(() => _channels.setAlias(_id, value));
               await widget.chat.refreshChannels();
             }
           },
@@ -138,7 +128,7 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
         ListTile(
           title: const Text('별칭 초기화'),
           onTap: () async {
-            await call('$base/alias', 'DELETE');
+            await call(() => _channels.clearAlias(_id));
             await widget.chat.refreshChannels();
           },
         ),
@@ -153,7 +143,7 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
                 initial: widget.channel.name,
               );
               if (value != null) {
-                await call('$base/rename', 'PUT', {'name': value});
+                await call(() => _channels.rename(_id, value));
                 await widget.chat.refreshChannels();
               }
             },
@@ -166,10 +156,9 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
           ),
           for (final m in members)
             ListTile(
-              title: Text((m['displayName'] ?? m['username']).toString()),
-              subtitle: Text(m['role'] == 'owner' ? '방장' : '멤버'),
-              trailing:
-                  owner && m['username'] != widget.chat.session.user?.username
+              title: Text(m.label),
+              subtitle: Text(m.isOwner ? '방장' : '멤버'),
+              trailing: owner && m.username != _me
                   ? PopupMenuButton<String>(
                       onSelected: (action) async {
                         if (!await confirmAction(
@@ -179,13 +168,9 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
                           return;
                         }
                         await call(
-                          action == 'owner'
-                              ? '$base/owner'
-                              : '$base/members/${Uri.encodeComponent(m['username'].toString())}',
-                          action == 'owner' ? 'PUT' : 'DELETE',
-                          action == 'owner'
-                              ? {'username': m['username']}
-                              : null,
+                          () => action == 'owner'
+                              ? _channels.transferOwner(_id, m.username)
+                              : _channels.removeMember(_id, m.username),
                         );
                       },
                       itemBuilder: (_) => [
@@ -205,13 +190,10 @@ class _ChannelSettingsPageState extends State<ChannelSettingsPage> {
             title: const Text('채널 나가기'),
             onTap: () async {
               if (!await confirmAction(context, '채널에서 나갈까요?')) return;
-              final s = widget.chat.session;
+              final me = _me;
+              if (me == null) return;
               try {
-                await s.api.request(
-                  s.serverUrl!,
-                  '$base/members/${Uri.encodeComponent(s.user!.username)}',
-                  method: 'DELETE',
-                );
+                await _channels.removeMember(_id, me);
                 widget.chat.showChannelList();
                 await widget.chat.refreshChannels();
                 if (context.mounted) Navigator.pop(context);

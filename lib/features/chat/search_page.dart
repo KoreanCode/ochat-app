@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/models/ochat_models.dart';
+import '../../core/session/session_api.dart';
 import '../../core/widgets/action_dialogs.dart';
 import 'chat_controller.dart';
+import 'data/channel_repository.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({
@@ -17,6 +19,7 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   final input = TextEditingController();
+  late final _channels = ChannelRepository(SessionApi(widget.chat.session));
   List<OchatMessage> items = [];
   bool busy = false;
   bool channelOnly = false;
@@ -30,18 +33,11 @@ class _SearchPageState extends State<SearchPage> {
     if (input.text.trim().isEmpty) return;
     setState(() => busy = true);
     try {
-      final s = widget.chat.session;
-      final data = await s.api.request(
-        s.serverUrl!,
-        '/api/messages/search?q=${Uri.encodeQueryComponent(input.text.trim())}&limit=100${channelOnly && widget.chat.selectedChannel != null ? '&channelId=${Uri.encodeQueryComponent(widget.chat.selectedChannel!.id)}' : ''}',
+      final found = await _channels.search(
+        input.text.trim(),
+        channelId: channelOnly ? widget.chat.selectedChannel?.id : null,
       );
-      if (mounted) {
-        setState(
-          () => items = (data['messages'] as List? ?? [])
-              .map((v) => OchatMessage.fromJson(Map<String, dynamic>.from(v)))
-              .toList(),
-        );
-      }
+      if (mounted) setState(() => items = found);
     } catch (e) {
       if (mounted) showFailure(context, e);
     } finally {
@@ -51,15 +47,8 @@ class _SearchPageState extends State<SearchPage> {
 
   Future<void> open(OchatMessage message) async {
     try {
-      final s = widget.chat.session;
-      final data = await s.api.request(
-        s.serverUrl!,
-        '/api/channels/${Uri.encodeComponent(message.channelId)}/messages/${Uri.encodeComponent(message.id)}/context',
-      );
+      final messages = await _channels.context(message.channelId, message.id);
       if (!mounted) return;
-      final messages = (data['messages'] as List? ?? [])
-          .map((v) => OchatMessage.fromJson(Map<String, dynamic>.from(v)))
-          .toList();
       await Navigator.push(
         context,
         MaterialPageRoute<void>(

@@ -4,9 +4,11 @@ import '../activity/attendance_page.dart';
 import '../chat/channel_settings_page.dart';
 
 import 'package:flutter/material.dart';
+import '../../core/data/user_repository.dart';
 import '../../core/design/ochat_design.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
+import '../../core/session/session_api.dart';
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/action_dialogs.dart';
 import '../chat/chat_controller.dart';
@@ -486,10 +488,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                               ),
                               onTap: () async {
                                 try {
-                                  final data = await widget.session.api.request(
-                                    widget.session.serverUrl!,
-                                    '/api/users/${Uri.encodeComponent(user.username)}/avatar',
-                                  );
+                                  final avatar = await UserRepository(
+                                    SessionApi(widget.session),
+                                  ).avatar(user.username);
                                   if (!context.mounted) return;
                                   await showDialog<void>(
                                     context: context,
@@ -500,8 +501,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                                         children: [
                                           ProfileAvatar(
                                             name: user.displayName,
-                                            imageUrl: data['avatar']
-                                                ?.toString(),
+                                            imageUrl: avatar,
                                             serverUrl: widget.session.serverUrl,
                                             sessionCookie:
                                                 widget.session.api.cookie,

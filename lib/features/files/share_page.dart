@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../core/data/user_repository.dart';
 import '../../core/session/ochat_session.dart';
+import '../../core/session/session_api.dart';
 import '../../core/widgets/action_dialogs.dart';
+import 'data/share_repository.dart';
+import 'domain/share_models.dart';
 
 class SharePage extends StatefulWidget {
   const SharePage({
@@ -17,11 +21,11 @@ class SharePage extends StatefulWidget {
 }
 
 class _SharePageState extends State<SharePage> {
-  Map<String, dynamic>? data;
+  ShareSettings? data;
   bool busy = false;
   String? error;
-  String get base =>
-      '/api/drive/items/${widget.type}/${Uri.encodeComponent(widget.id)}';
+  late final _api = SessionApi(widget.session);
+  late final _share = ShareRepository(_api, type: widget.type, id: widget.id);
   @override
   void initState() {
     super.initState();
@@ -30,10 +34,7 @@ class _SharePageState extends State<SharePage> {
 
   Future<void> load() async {
     try {
-      final result = await widget.session.api.request(
-        widget.session.serverUrl!,
-        '$base/permissions',
-      );
+      final result = await _share.load();
       if (mounted) {
         setState(() {
           data = result;
@@ -45,20 +46,12 @@ class _SharePageState extends State<SharePage> {
     }
   }
 
-  Future<void> mutate(
-    String suffix,
-    String method, [
-    Map<String, dynamic>? body,
-  ]) async {
+  /// 변경 요청을 보내고 설정을 다시 불러온다. 진행 중에는 중복 요청을 막는다.
+  Future<void> mutate(Future<void> Function() action) async {
     if (busy) return;
     setState(() => busy = true);
     try {
-      await widget.session.api.request(
-        widget.session.serverUrl!,
-        '$base/$suffix',
-        method: method,
-        body: body,
-      );
+      await action();
       await load();
     } catch (e) {
       if (mounted) showFailure(context, e);
@@ -69,7 +62,7 @@ class _SharePageState extends State<SharePage> {
 
   Future<void> invite() async {
     try {
-      final users = await widget.session.api.users(widget.session.serverUrl!);
+      final users = await UserRepository(_api).people();
       if (!mounted) return;
       final username = await showModalBottomSheet<String>(
         context: context,
@@ -78,9 +71,7 @@ class _SharePageState extends State<SharePage> {
           top: false,
           child: ListView(
             children: [
-              for (final user in users.where(
-                (u) => u.username != 'ai-assistant',
-              ))
+              for (final user in users)
                 ListTile(
                   title: Text(user.displayName),
                   subtitle: Text(user.username),
@@ -91,11 +82,7 @@ class _SharePageState extends State<SharePage> {
         ),
       );
       if (username != null) {
-        await mutate(
-          'permissions/user/${Uri.encodeComponent(username)}',
-          'PUT',
-          {'role': 'viewer'},
-        );
+        await mutate(() => _share.setUserRole(username, 'viewer'));
       }
     } catch (e) {
       if (mounted) showFailure(context, e);
@@ -104,12 +91,13 @@ class _SharePageState extends State<SharePage> {
 
   @override
   Widget build(BuildContext context) {
-    final canManage = data?['canManage'] == true && !busy;
-    final canOwn = data?['canOwn'] == true && !busy;
-    const roles = {'viewer': '뷰어', 'editor': '편집자', 'owner': '소유자'};
+    final settings = data;
+    final canManage = settings?.canManage == true && !busy;
+    final canOwn = settings?.canOwn == true && !busy;
+    const roles = shareRoleLabels;
     return Scaffold(
       appBar: AppBar(title: const Text('공유 설정')),
-      body: data == null
+      body: settings == null
           ? Center(
               child: error == null
                   ? const CircularProgressIndicator()
@@ -126,7 +114,7 @@ class _SharePageState extends State<SharePage> {
                 const Text('일반 액세스'),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  initialValue: data!['mode'] ?? 'inherit',
+                  initialValue: settings.mode,
                   isExpanded: true,
                   items: const [
                     DropdownMenuItem(
@@ -147,7 +135,11 @@ class _SharePageState extends State<SharePage> {
                     ),
                   ],
                   onChanged: canManage
-                      ? (v) => mutate('general-access', 'PUT', {'mode': v})
+                      ? (v) {
+                          if (v != null) {
+                            mutate(() => _share.setGeneralAccess(v));
+                          }
+                        }
                       : null,
                 ),
                 const SizedBox(height: 24),
@@ -161,48 +153,37 @@ class _SharePageState extends State<SharePage> {
                     ),
                   ],
                 ),
-                for (final entry in (data!['direct'] as List? ?? []))
+                for (final entry in settings.direct)
                   ListTile(
-                    title: Text(
-                      (entry['displayName'] ?? entry['principalId'] ?? '모든 사용자')
-                          .toString(),
-                    ),
-                    subtitle: Text(
-                      roles[entry['role']] ?? entry['role'].toString(),
-                    ),
-                    trailing:
-                        entry['principalType'] != 'user' ||
-                            entry['role'] == 'owner'
+                    title: Text(entry.label),
+                    subtitle: Text(roles[entry.role] ?? entry.role),
+                    trailing: !entry.isUser || entry.isOwner
                         ? null
                         : PopupMenuButton<String>(
                             enabled: canManage,
                             onSelected: (action) async {
-                              final user = Uri.encodeComponent(
-                                entry['principalId'].toString(),
-                              );
+                              final user = entry.principalId;
+                              if (user == null) return;
                               if (action == 'owner') {
                                 if (await confirmAction(
                                   context,
                                   '소유권을 이전할까요? 이전 후에는 소유자 권한을 잃습니다.',
                                 )) {
-                                  await mutate('transfer-owner', 'POST', {
-                                    'username': entry['principalId'],
-                                  });
+                                  await mutate(
+                                    () => _share.transferOwner(user),
+                                  );
                                 }
                               } else if (action == 'remove') {
                                 if (await confirmAction(
                                   context,
                                   '이 사용자의 공유 권한을 제거할까요?',
                                 )) {
-                                  await mutate(
-                                    'permissions/user/$user',
-                                    'DELETE',
-                                  );
+                                  await mutate(() => _share.removeUser(user));
                                 }
                               } else {
-                                await mutate('permissions/user/$user', 'PUT', {
-                                  'role': action,
-                                });
+                                await mutate(
+                                  () => _share.setUserRole(user, action),
+                                );
                               }
                             },
                             itemBuilder: (_) => [
@@ -226,18 +207,13 @@ class _SharePageState extends State<SharePage> {
                             ],
                           ),
                   ),
-                if ((data!['inherited'] as List? ?? []).isNotEmpty) ...[
+                if (settings.inherited.isNotEmpty) ...[
                   const Divider(),
                   const Text('상위 폴더에서 상속된 권한'),
-                  for (final entry in data!['inherited'])
+                  for (final entry in settings.inherited)
                     ListTile(
-                      title: Text(
-                        (entry['displayName'] ??
-                                entry['principalId'] ??
-                                '모든 사용자')
-                            .toString(),
-                      ),
-                      subtitle: Text(roles[entry['role']] ?? '뷰어'),
+                      title: Text(entry.label),
+                      subtitle: Text(roles[entry.role] ?? '뷰어'),
                     ),
                 ],
                 if (!canManage && !busy)
