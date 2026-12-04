@@ -54,7 +54,7 @@ docs/                        설계와 진행 기록
 
 목표는 `View → ViewModel(Riverpod) → Repository → OchatApi → Dio`이다. 상세는 `docs/FLUTTER_ARCHITECTURE_PLAN.md`에 있다.
 
-- **적용 완료**: 할 일(`features/todo`의 `domain`, `data`, `presentation`)만 이 구조다. 새 기능과 전환 작업은 이 폴더를 본보기로 삼는다.
+- **적용 완료**: 할 일(`features/todo`), 알림과 출결(`features/activity`). 새 기능과 전환 작업은 `features/activity`의 `domain`, `data`, `presentation` 구성을 본보기로 삼는다.
 - **미적용**: 나머지 화면은 `StatefulWidget` + `setState`로 `session.api.request()`를 직접 호출한다. 채팅은 `ChatController`(ChangeNotifier)가 소켓, 채널, 메시지, 읽음, 전송을 모두 소유한다.
 - **임시 구조**: `DioHttpClient`는 `http.BaseClient`를 흉내 내는 어댑터다. 아바타, 첨부 보기, 파일 다운로드는 `http.get`을 따로 호출한다.
 
@@ -62,7 +62,8 @@ docs/                        설계와 진행 기록
 
 - 새 코드는 목표 구조로 작성한다. 화면에서 서버를 직접 호출하는 코드를 새로 늘리지 않는다.
 - 기존 화면을 고칠 때는 요청받은 범위만 고친다. 구조 전환은 따로 요청받았을 때 한다.
-- 응답은 `Map`으로 들고 다니지 말고 `ochat_models.dart`에 모델을 둔다.
+- 응답은 `Map`으로 들고 다니지 않는다. 여러 기능이 쓰는 모델은 `core/models/ochat_models.dart`, 한 기능만 쓰는 모델은 그 기능의 `domain/`에 둔다. JSON 변환은 `core/models/json_helpers.dart`를 쓴다.
+- Repository는 `SessionApi`(`core/session/session_api.dart`)로 서버를 호출한다. ViewModel의 오류 처리는 `failureMessage`를 쓴다(401이면 로그아웃).
 
 ## 서버 계약
 
