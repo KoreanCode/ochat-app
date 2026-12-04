@@ -1,16 +1,15 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
-import 'package:http/http.dart' as http;
 import '../models/json_helpers.dart';
 import '../models/ochat_models.dart';
 import '../network/api_errors.dart';
-import '../network/dio_http_client.dart';
+import '../network/api_client.dart';
 
 export '../network/api_errors.dart';
 
 class OchatApi {
-  OchatApi({Dio? dio}) : _client = DioHttpClient(dio: dio);
-  final DioHttpClient _client;
+  OchatApi({Dio? dio}) : _client = ApiClient(dio: dio);
+  final ApiClient _client;
   void cancelPendingRequests() => _client.cancelPendingRequests();
   void dispose() => _client.close();
 
@@ -20,11 +19,11 @@ class OchatApi {
     String method = 'GET',
     Map<String, dynamic>? body,
   }) async {
-    final request = http.Request(method, Uri.parse('$serverUrl$path'));
-    request.headers.addAll(headers);
-    if (body != null) request.body = jsonEncode(body);
-    final response = await http.Response.fromStream(
-      await _client.send(request),
+    final response = await _client.send(
+      method,
+      Uri.parse('$serverUrl$path'),
+      headers: headers,
+      data: body == null ? null : jsonEncode(body),
     );
     if (response.statusCode == 401) throw ApiUnauthorizedException();
     final data = _decode(response);
@@ -202,19 +201,22 @@ class OchatApi {
     List<({String name, List<int> bytes})> files, {
     String? folderId,
   }) async {
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('$serverUrl/api/drive/upload'),
-    );
-    request.headers.addAll(headers..remove('Content-Type'));
-    if (folderId != null) request.fields['folderId'] = folderId;
+    final form = FormData();
+    if (folderId != null) form.fields.add(MapEntry('folderId', folderId));
     for (final file in files) {
-      request.files.add(
-        http.MultipartFile.fromBytes('files', file.bytes, filename: file.name),
+      form.files.add(
+        MapEntry(
+          'files',
+          MultipartFile.fromBytes(file.bytes, filename: file.name),
+        ),
       );
     }
-    final response = await http.Response.fromStream(
-      await _client.send(request),
+    // Content-Type은 Dio가 boundary와 함께 정한다.
+    final response = await _client.send(
+      'POST',
+      Uri.parse('$serverUrl/api/drive/upload'),
+      headers: headers..remove('Content-Type'),
+      data: form,
     );
     _throwForResponse(response, '파일을 업로드하지 못했습니다.');
   }
@@ -263,7 +265,7 @@ class OchatApi {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw const ApiException('파일을 다운로드하지 못했습니다.');
     }
-    return response.bodyBytes;
+    return response.bytes;
   }
 
   Future<List<OchatTodo>> todos(
@@ -530,17 +532,18 @@ class OchatApi {
     required String fallback,
     CancelToken? cancelToken,
   }) async {
-    final request = http.Request(method, Uri.parse(url));
-    request.headers.addAll(headers);
-    if (body != null) request.body = jsonEncode(body);
-    final response = await http.Response.fromStream(
-      await _client.sendWithToken(request, cancelToken: cancelToken),
+    final response = await _client.send(
+      method,
+      Uri.parse(url),
+      headers: headers,
+      data: body == null ? null : jsonEncode(body),
+      cancelToken: cancelToken,
     );
     _throwForResponse(response, fallback);
     return _decode(response);
   }
 
-  void _throwForResponse(http.Response response, String fallback) {
+  void _throwForResponse(ApiResponse response, String fallback) {
     if (_isUnauthorized(response)) throw ApiUnauthorizedException();
     final data = _decode(response);
     if (response.statusCode == 403) {
@@ -551,12 +554,12 @@ class OchatApi {
     }
   }
 
-  bool _isUnauthorized(http.Response response) => response.statusCode == 401;
-  bool _isSuccess(http.Response response, Map<String, dynamic> body) =>
+  bool _isUnauthorized(ApiResponse response) => response.statusCode == 401;
+  bool _isSuccess(ApiResponse response, Map<String, dynamic> body) =>
       response.statusCode >= 200 &&
       response.statusCode < 300 &&
       body['success'] == true;
-  Map<String, dynamic> _decode(http.Response response) {
+  Map<String, dynamic> _decode(ApiResponse response) {
     try {
       final value = jsonDecode(response.body);
       return value is Map<String, dynamic> ? value : {};

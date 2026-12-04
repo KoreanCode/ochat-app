@@ -32,7 +32,6 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  http: ^1.6.0
   dio: ^5.11.0
   flutter_riverpod: 2.6.1
   shared_preferences: ^2.5.4
