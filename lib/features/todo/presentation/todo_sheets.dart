@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/api/ochat_api.dart';
-import '../../../core/design/ochat_design.dart';
+import '../../../core/ochat_ui.dart';
 import '../../../core/models/ochat_models.dart';
 import '../domain/todo_repository.dart';
 
@@ -33,13 +33,18 @@ class TodoDetailSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(child: SizedBox(width: 42, child: Divider(thickness: 3))),
+              const OchatSheetHandle(),
               SizedBox(height: 12),
               Row(
                 children: [
-                  _DetailPill(icon: Icons.flag_outlined, label: priorityLabel),
+                  OchatTag(
+                    emphasized: true,
+                    icon: Icons.flag_outlined,
+                    label: priorityLabel,
+                  ),
                   SizedBox(width: 6),
-                  _DetailPill(
+                  OchatTag(
+                    emphasized: true,
                     icon: todo.completed
                         ? Icons.check_circle_outline
                         : Icons.radio_button_checked_outlined,
@@ -141,35 +146,6 @@ class TodoDetailSheet extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DetailPill extends StatelessWidget {
-  const _DetailPill({required this.icon, required this.label});
-  final IconData icon;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: context.colors.selected,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: context.colors.primary),
-        SizedBox(width: 3),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: context.colors.primary,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _DetailInfo extends StatelessWidget {
@@ -294,7 +270,7 @@ class _TodoEditorState extends State<TodoEditor> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(child: SizedBox(width: 36, child: Divider(thickness: 3))),
+            const OchatSheetHandle(),
             SizedBox(height: 12),
             Row(
               children: [

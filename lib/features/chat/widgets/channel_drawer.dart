@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/action_dialogs.dart';
-import '../../../core/design/ochat_design.dart';
+import '../../../core/ochat_ui.dart';
 import '../chat_controller.dart';
 
 class ChannelDrawer extends StatefulWidget {
@@ -135,7 +134,7 @@ class _ChannelDrawerState extends State<ChannelDrawer> {
             ),
             Expanded(
               child: widget.controller.loadingChannels
-                  ? Center(child: CircularProgressIndicator())
+                  ? const OchatLoading()
                   : ListView(
                       children: [
                         if (_channelsOpen)
@@ -161,7 +160,7 @@ class _ChannelDrawerState extends State<ChannelDrawer> {
                                               .id] ??
                                           0) >
                                       0
-                                  ? _UnreadBadge(
+                                  ? OchatCountBadge(
                                       count: widget
                                           .controller
                                           .unreadChannelCounts[channel.id]!,
@@ -343,30 +342,6 @@ class _ChannelDrawerState extends State<ChannelDrawer> {
   }
 }
 
-class _UnreadBadge extends StatelessWidget {
-  const _UnreadBadge({required this.count});
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(minWidth: 20),
-    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: Color.fromARGB(255, 245, 46, 46),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(
-      count > 99 ? '99+' : '$count',
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        color: Colors.white,
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
-}
-
 class _CreateChannelSheet extends StatefulWidget {
   const _CreateChannelSheet({
     required this.controller,
@@ -416,7 +391,7 @@ class _CreateChannelSheetState extends State<_CreateChannelSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: SizedBox(width: 36, child: Divider(thickness: 3))),
+        const OchatSheetHandle(),
         SizedBox(height: OchatSpace.x4),
         Text('채널 추가', style: OchatText.heading2),
         CheckboxListTile(
@@ -439,12 +414,7 @@ class _CreateChannelSheetState extends State<_CreateChannelSheet> {
         SizedBox(height: OchatSpace.x3),
         FilledButton(
           onPressed: _creating ? null : _create,
-          child: _creating
-              ? SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text('채널 만들기'),
+          child: _creating ? const OchatButtonSpinner() : Text('채널 만들기'),
         ),
       ],
     ),

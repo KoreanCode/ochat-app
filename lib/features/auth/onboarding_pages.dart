@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/api/ochat_api.dart';
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/session/ochat_session.dart';
 
 class SetupPage extends StatefulWidget {
@@ -49,7 +49,7 @@ class _SetupPageState extends State<SetupPage> {
         SizedBox(height: 14),
         Text(
           '주소에 https://가 없으면 자동으로 추가합니다.',
-          style: TextStyle(color: Colors.white54, fontSize: 12),
+          style: OchatText.caption.copyWith(color: context.colors.tertiaryText),
         ),
       ],
     ),
@@ -88,24 +88,13 @@ class _LoginPageState extends State<LoginPage> {
       await widget.session.login(username.text, password.text, force: force);
     } on AlreadyOnlineException {
       if (!mounted) return;
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text('이미 접속 중입니다'),
-          content: Text('다른 기기의 접속을 종료하고 여기서 로그인할까요?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text('로그인'),
-            ),
-          ],
-        ),
+      final proceed = await confirmAction(
+        context,
+        '이미 접속 중입니다',
+        message: '다른 기기의 접속을 종료하고 여기서 로그인할까요?',
+        confirmLabel: '로그인',
       );
-      if (proceed == true) await submit(force: true);
+      if (proceed) await submit(force: true);
     } on ApiException catch (exception) {
       if (mounted) setState(() => error = exception.message);
     } catch (_) {
@@ -139,12 +128,7 @@ class _LoginPageState extends State<LoginPage> {
         SizedBox(height: 16),
         FilledButton(
           onPressed: busy ? null : submit,
-          child: busy
-              ? SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text('로그인'),
+          child: busy ? const OchatButtonSpinner() : Text('로그인'),
         ),
         TextButton(
           onPressed: busy ? null : widget.session.changeServer,
@@ -195,7 +179,10 @@ class OnboardingScaffold extends StatelessWidget {
                     SizedBox(height: 24),
                     Text(title, style: Theme.of(context).textTheme.titleLarge),
                     SizedBox(height: 6),
-                    Text(subtitle, style: TextStyle(color: Colors.white60)),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: context.colors.secondaryText),
+                    ),
                     SizedBox(height: 24),
                     child,
                   ],

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/ochat_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/session/ochat_session.dart';
-import '../../core/widgets/action_dialogs.dart';
 import 'presentation/notifications_view_model.dart';
 
 class NotificationsPage extends ConsumerWidget {
@@ -27,13 +27,7 @@ class NotificationsPage extends ConsumerWidget {
     final provider = notificationsViewModelProvider(session);
     final state = ref.watch(provider);
     final model = ref.read(provider.notifier);
-    ref.listen(provider.select((s) => s.error), (_, error) {
-      if (error == null) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
-      model.clearError();
-    });
+    listenForError(context, ref, provider, (s) => s.error, model.clearError);
     final visible = state.visible;
     return Scaffold(
       appBar: AppBar(
@@ -57,26 +51,18 @@ class NotificationsPage extends ConsumerWidget {
       ),
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final f in _filters.entries)
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: ChoiceChip(
-                      label: Text(f.value),
-                      selected: state.filter == f.key,
-                      onSelected: (_) => model.filterBy(f.key),
-                    ),
-                  ),
-              ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OchatFilterBar.labels(
+              labels: _filters,
+              selected: state.filter,
+              onSelected: model.filterBy,
             ),
           ),
           if (state.busy) const LinearProgressIndicator(),
           Expanded(
             child: state.loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const OchatLoading()
                 : RefreshIndicator(
                     onRefresh: model.refresh,
                     child: ListView(
@@ -110,10 +96,7 @@ class NotificationsPage extends ConsumerWidget {
                             },
                           ),
                         if (state.items.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.all(32),
-                            child: Center(child: Text('알림이 없습니다.')),
-                          ),
+                          const OchatEmpty('알림이 없습니다.', centered: true),
                       ],
                     ),
                   ),

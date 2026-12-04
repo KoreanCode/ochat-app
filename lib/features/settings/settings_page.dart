@@ -2,10 +2,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
-import '../../core/widgets/ochat_switch.dart';
 import '../../core/widgets/profile_avatar.dart';
 import 'admin_page.dart';
 import 'domain/notification_preferences.dart';
@@ -64,65 +63,43 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final current = TextEditingController();
     final next = TextEditingController();
     final confirm = TextEditingController();
-    await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.colors.surfaceRaised,
-      builder: (context) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            10,
-            20,
-            20 + MediaQuery.viewInsetsOf(context).bottom,
+    await showOchatSheet<bool>(
+      context,
+      builder: (context) => OchatSheetBody(
+        title: '비밀번호 변경',
+        children: [
+          TextField(
+            controller: current,
+            obscureText: true,
+            decoration: InputDecoration(labelText: '현재 비밀번호'),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(child: SizedBox(width: 36, child: Divider(thickness: 3))),
-              SizedBox(height: 12),
-              Text('비밀번호 변경', style: OchatText.heading2),
-              SizedBox(height: 16),
-              TextField(
-                controller: current,
-                obscureText: true,
-                decoration: InputDecoration(labelText: '현재 비밀번호'),
-              ),
-              SizedBox(height: 12),
-              TextField(
-                controller: next,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: '새 비밀번호 (8자 이상, 영문과 숫자 포함)',
-                ),
-              ),
-              SizedBox(height: 12),
-              TextField(
-                controller: confirm,
-                obscureText: true,
-                decoration: InputDecoration(labelText: '새 비밀번호 확인'),
-              ),
-              SizedBox(height: 20),
-              FilledButton(
-                onPressed: () async {
-                  final error = await _model.changePassword(
-                    current: current.text,
-                    next: next.text,
-                    confirm: confirm.text,
-                  );
-                  if (!context.mounted) return;
-                  if (error == null) return Navigator.pop(context, true);
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(error)));
-                },
-                child: Text('비밀번호 변경'),
-              ),
-            ],
+          SizedBox(height: 12),
+          TextField(
+            controller: next,
+            obscureText: true,
+            decoration: InputDecoration(labelText: '새 비밀번호 (8자 이상, 영문과 숫자 포함)'),
           ),
-        ),
+          SizedBox(height: 12),
+          TextField(
+            controller: confirm,
+            obscureText: true,
+            decoration: InputDecoration(labelText: '새 비밀번호 확인'),
+          ),
+          SizedBox(height: 20),
+          FilledButton(
+            onPressed: () async {
+              final error = await _model.changePassword(
+                current: current.text,
+                next: next.text,
+                confirm: confirm.text,
+              );
+              if (!context.mounted) return;
+              if (error == null) return Navigator.pop(context, true);
+              showNotice(context, error);
+            },
+            child: Text('비밀번호 변경'),
+          ),
+        ],
       ),
     );
     current.dispose();
@@ -130,27 +107,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     confirm.dispose();
   }
 
-  Widget _switchRow(
-    String title,
-    String subtitle,
-    bool value,
-    ValueChanged<bool> onChanged,
-  ) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(title),
-    subtitle: Text(
-      subtitle,
-      style: TextStyle(color: context.colors.tertiaryText, fontSize: 12),
-    ),
-    trailing: OchatSwitch(value: value, onChanged: onChanged),
-  );
-
   Widget _flagRow(String title, String subtitle, NotificationFlag flag) =>
-      _switchRow(
-        title,
-        subtitle,
-        _state.notifications[flag],
-        (value) => _model.setFlag(flag, value),
+      OchatSwitchTile(
+        title: title,
+        subtitle: subtitle,
+        value: _state.notifications[flag],
+        onChanged: (value) => _model.setFlag(flag, value),
       );
 
   @override
@@ -158,18 +120,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final provider = settingsViewModelProvider(widget.session);
     ref.listen(provider.select((s) => s.notice), (_, notice) {
       if (notice == null) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(notice.text),
-          backgroundColor: notice.isError
-              ? context.colors.danger
-              : context.colors.surfaceRaised,
-        ),
-      );
+      showNotice(context, notice.text, isError: notice.isError);
       _model.clearNotice();
     });
     if (ref.watch(provider).loading) {
-      return Center(child: CircularProgressIndicator());
+      return const OchatLoading();
     }
     final user = widget.session.user;
     return Column(
@@ -200,55 +155,34 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ],
         ),
 
-        SizedBox(
-          height: 54,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            children: [
-              for (final item in [
-                (_SettingsTab.profile, '프로필', Icons.person_outline),
-                (
-                  _SettingsTab.notifications,
-                  '알림',
-                  Icons.notifications_outlined,
-                ),
-                (_SettingsTab.appearance, '화면', Icons.palette_outlined),
-                (_SettingsTab.security, '보안', Icons.shield_outlined),
-                (_SettingsTab.connection, '접속', Icons.link),
-              ])
-                Padding(
-                  padding: EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    selected: _tab == item.$1,
-                    showCheckmark: false,
-                    selectedColor: context.colors.primary,
-                    backgroundColor: context.colors.surface,
-                    side: BorderSide(color: context.colors.border),
-                    labelStyle: TextStyle(
-                      color: _tab == item.$1
-                          ? context.colors.onPrimary
-                          : context.colors.secondaryText,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          item.$3,
-                          size: 16,
-                          color: _tab == item.$1
-                              ? context.colors.onPrimary
-                              : context.colors.secondaryText,
-                        ),
-                        SizedBox(width: 5),
-                        Text(item.$2),
-                      ],
-                    ),
-                    onSelected: (_) => setState(() => _tab = item.$1),
-                  ),
-                ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OchatFilterBar<_SettingsTab>(
+            filters: const [
+              (
+                value: _SettingsTab.profile,
+                label: '프로필',
+                icon: Icons.person_outline,
+              ),
+              (
+                value: _SettingsTab.notifications,
+                label: '알림',
+                icon: Icons.notifications_outlined,
+              ),
+              (
+                value: _SettingsTab.appearance,
+                label: '화면',
+                icon: Icons.palette_outlined,
+              ),
+              (
+                value: _SettingsTab.security,
+                label: '보안',
+                icon: Icons.shield_outlined,
+              ),
+              (value: _SettingsTab.connection, label: '접속', icon: Icons.link),
             ],
+            selected: _tab,
+            onSelected: (tab) => setState(() => _tab = tab),
           ),
         ),
         Divider(height: 1),
@@ -274,12 +208,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _profile(OchatUser? user) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('프로필', style: OchatText.heading2),
-      SizedBox(height: 4),
-      Text(
-        '모바일에서 보이는 이름과 사진을 관리합니다.',
-        style: TextStyle(color: context.colors.tertiaryText),
-      ),
+      OchatPageHeading(title: '프로필', description: '모바일에서 보이는 이름과 사진을 관리합니다.'),
       SizedBox(height: 24),
       Center(
         child: InkWell(
@@ -303,7 +232,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   child: Icon(
                     Icons.camera_alt_outlined,
                     size: 15,
-                    color: Colors.white,
+                    color: context.colors.onStrong,
                   ),
                 ),
               ),
@@ -337,7 +266,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _notifications() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('알림', style: OchatText.heading2),
+      OchatPageHeading(title: '알림'),
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text('기기 푸시 알림 등록'),
@@ -407,7 +336,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _appearance() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('화면', style: OchatText.heading2),
+      OchatPageHeading(title: '화면'),
       DropdownButtonFormField<ThemeMode>(
         initialValue: widget.session.themeMode,
         decoration: InputDecoration(labelText: '테마'),
@@ -440,11 +369,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         style: TextStyle(color: context.colors.tertiaryText),
       ),
       SizedBox(height: 16),
-      _switchRow(
-        '간결 모드',
-        '메시지와 목록의 간격을 줄입니다.',
-        widget.session.compact,
-        (value) => widget.session.setAppearance(compactMode: value),
+      OchatSwitchTile(
+        title: '간결 모드',
+        subtitle: '메시지와 목록의 간격을 줄입니다.',
+        value: widget.session.compact,
+        onChanged: (value) => widget.session.setAppearance(compactMode: value),
       ),
     ],
   );
@@ -452,12 +381,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _security() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('보안', style: OchatText.heading2),
-      SizedBox(height: 4),
-      Text(
-        '비밀번호와 로그인 상태를 관리합니다.',
-        style: TextStyle(color: context.colors.tertiaryText),
-      ),
+      OchatPageHeading(title: '보안', description: '비밀번호와 로그인 상태를 관리합니다.'),
       SizedBox(height: 20),
       OutlinedButton.icon(
         onPressed: _changePassword,
@@ -476,11 +400,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget _connection() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('서버 접속', style: OchatText.heading2),
-      SizedBox(height: 4),
-      Text(
-        '현재 O\'chat 서버 주소를 변경할 수 있습니다. 변경 후 다시 로그인해야 합니다.',
-        style: TextStyle(color: context.colors.tertiaryText),
+      OchatPageHeading(
+        title: '서버 접속',
+        description: '현재 O\'chat 서버 주소를 변경할 수 있습니다. 변경 후 다시 로그인해야 합니다.',
       ),
       SizedBox(height: 20),
       Text('현재 서버', style: TextStyle(color: context.colors.secondaryText)),

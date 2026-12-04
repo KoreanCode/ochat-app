@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/widgets/action_dialogs.dart';
 import '../../core/widgets/attachment_view.dart';
 import '../../core/models/ochat_models.dart';
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/session/ochat_session.dart';
 import 'chat_controller.dart';
 import 'widgets/chat_message_list.dart';
@@ -152,7 +151,7 @@ class _ChatPageState extends State<ChatPage> {
             child:
                 controller.preparingEntry ||
                     (controller.loadingMessages && controller.messages.isEmpty)
-                ? Center(child: CircularProgressIndicator())
+                ? const OchatLoading()
                 : controller.messages.isEmpty
                 ? const _EmptyChat()
                 : ChatMessageList(
@@ -284,8 +283,8 @@ class _ChatPageState extends State<ChatPage> {
             Container(
               margin: const EdgeInsets.symmetric(horizontal: OchatSpace.x3),
               clipBehavior: Clip.antiAlias,
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: context.colors.onStrong,
                 borderRadius: BorderRadius.all(OchatRadius.control),
               ),
               constraints: const BoxConstraints(maxHeight: 160),

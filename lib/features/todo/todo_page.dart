@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'presentation/todo_view_model.dart';
 import 'presentation/todo_sheets.dart';
-import '../../core/widgets/async_feedback.dart';
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
 
@@ -23,25 +22,12 @@ class _TodoPageState extends ConsumerState<TodoPage> {
   Future<void> _toggle(OchatTodo todo) => _viewModel.toggle(todo);
 
   Future<void> _delete(OchatTodo todo) async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('할 일 삭제'),
-        content: Text('‘${todo.title}’을(를) 삭제할까요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: context.colors.danger,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text('삭제'),
-          ),
-        ],
-      ),
+    final accepted = await confirmAction(
+      context,
+      '할 일 삭제',
+      message: '‘${todo.title}’을(를) 삭제할까요?',
+      confirmLabel: '삭제',
+      destructive: true,
     );
     if (accepted != true) return;
     if (!mounted) return;
@@ -345,12 +331,12 @@ class _TodoPageState extends ConsumerState<TodoPage> {
                                           spacing: 6,
                                           children: [
                                             if (todo.category.isNotEmpty)
-                                              _Tag(
+                                              OchatTag(
                                                 label: todo.category,
                                                 icon: Icons.sell_outlined,
                                               ),
                                             if (todo.dueDate != null)
-                                              _Tag(
+                                              OchatTag(
                                                 label: _dueLabel(todo.dueDate),
                                                 color:
                                                     _dueLabel(todo.dueDate) ==
@@ -361,7 +347,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
                                                     ? context.colors.danger
                                                     : null,
                                               ),
-                                            _Tag(
+                                            OchatTag(
                                               label: todo.priority == 'high'
                                                   ? '높음'
                                                   : todo.priority == 'low'
@@ -397,35 +383,4 @@ class _TodoPageState extends ConsumerState<TodoPage> {
       ],
     );
   }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag({required this.label, this.color, this.icon});
-  final String label;
-  final Color? color;
-  final IconData? icon;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: (color ?? context.colors.tertiaryText).withValues(alpha: .14),
-      borderRadius: BorderRadius.all(OchatRadius.control),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 11, color: color ?? context.colors.secondaryText),
-          SizedBox(width: 3),
-        ],
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: color ?? context.colors.secondaryText,
-          ),
-        ),
-      ],
-    ),
-  );
 }

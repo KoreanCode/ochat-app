@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/ochat_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/session/ochat_session.dart';
-import '../../core/widgets/action_dialogs.dart';
 import 'presentation/admin_view_model.dart';
 
 class AdminPage extends ConsumerStatefulWidget {
@@ -40,9 +40,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     final state = ref.watch(provider);
     ref.listen(provider.select((s) => s.error), (_, error) {
       if (error == null) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
+      showNotice(context, error);
       model.clearError();
     });
     final busy = state.busy;

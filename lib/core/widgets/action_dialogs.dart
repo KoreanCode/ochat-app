@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api/ochat_api.dart';
+import '../design/ochat_design.dart';
 
 Future<String?> promptText(
   BuildContext context,
@@ -43,33 +44,58 @@ Future<String?> promptText(
   return result;
 }
 
-Future<bool> confirmAction(BuildContext context, String title) async =>
+/// 확인을 받는다. [destructive]면 확인 버튼을 위험 색으로 보여 준다.
+Future<bool> confirmAction(
+  BuildContext context,
+  String title, {
+  String? message,
+  String confirmLabel = '확인',
+  bool destructive = false,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
+        content: message == null ? null : Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('취소'),
           ),
           FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: context.colors.danger,
+                    foregroundColor: context.colors.onStrong,
+                  )
+                : null,
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('확인'),
+            child: Text(confirmLabel),
           ),
         ],
       ),
     ) ==
     true;
-void showFailure(BuildContext context, Object error) =>
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          error is ApiException
-              ? error.message
-              : error is ApiUnauthorizedException
-              ? '로그인이 필요합니다.'
-              : '요청에 실패했습니다. 연결을 확인해주세요.',
-        ),
+
+/// 화면 아래에 잠깐 뜨는 안내. [isError]면 위험 색으로 보여 준다.
+void showNotice(BuildContext context, String message, {bool isError = false}) {
+  final colors = context.colors;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        message,
+        style: isError ? TextStyle(color: colors.onStrong) : null,
       ),
-    );
+      backgroundColor: isError ? colors.danger : null,
+    ),
+  );
+}
+
+void showFailure(BuildContext context, Object error) => showNotice(
+  context,
+  error is ApiException
+      ? error.message
+      : error is ApiUnauthorizedException
+      ? '로그인이 필요합니다.'
+      : '요청에 실패했습니다. 연결을 확인해주세요.',
+);

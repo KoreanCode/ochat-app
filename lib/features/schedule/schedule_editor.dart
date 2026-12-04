@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
 import '../chat/chat_controller.dart';
@@ -88,109 +88,90 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      12,
-      20,
-      20 + MediaQuery.viewInsetsOf(context).bottom,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Center(child: SizedBox(width: 36, child: Divider(thickness: 3))),
-        SizedBox(height: 12),
-        Text(
-          widget.item == null ? '일정 추가' : '일정 수정',
-          style: OchatText.heading2,
-        ),
-        SizedBox(height: 16),
-        TextField(
-          controller: _content,
-          autofocus: true,
-          decoration: InputDecoration(labelText: '일정 제목'),
-        ),
-        SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: widget.chat.channels.any((c) => c.id == _channelId)
-              ? _channelId
-              : null,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: '연결 채널'),
-          items: [
-            for (final c in widget.chat.channels)
-              DropdownMenuItem(value: c.id, child: Text(c.label)),
-          ],
-          onChanged: (v) => setState(() => _channelId = v),
-        ),
-        SizedBox(height: 12),
-        DropdownButtonFormField<int>(
-          initialValue: _durationMinutes,
-          decoration: InputDecoration(labelText: '일정 길이'),
-          items: [
-            for (final m in ({
-              15,
-              30,
-              60,
-              90,
-              120,
-              240,
-              _durationMinutes,
-            }.toList()..sort()))
-              DropdownMenuItem(value: m, child: Text('$m분')),
-          ],
-          onChanged: (v) => setState(() => _durationMinutes = v ?? 30),
-        ),
-        SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  final date = await showDatePicker(
-                    context: context,
-                    locale: Locale('ko', 'KR'),
-                    initialDate: _date,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2100),
-                  );
-                  if (date != null) setState(() => _date = date);
-                },
-                icon: Icon(Icons.calendar_today_outlined),
-                label: Text('${_date.year}.${_date.month}.${_date.day}'),
-              ),
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: _time,
-                  );
-                  if (time != null) setState(() => _time = time);
-                },
-                icon: Icon(Icons.schedule_outlined),
-                label: Text(_time.format(context)),
-              ),
-            ),
-          ],
-        ),
-        if (_error != null)
-          Padding(
-            padding: EdgeInsets.only(top: 10),
-            child: Text(
-              _error!,
-              style: TextStyle(color: context.colors.danger),
+  Widget build(BuildContext context) => OchatSheetBody(
+    title: widget.item == null ? '일정 추가' : '일정 수정',
+    children: [
+      TextField(
+        controller: _content,
+        autofocus: true,
+        decoration: InputDecoration(labelText: '일정 제목'),
+      ),
+      SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        initialValue: widget.chat.channels.any((c) => c.id == _channelId)
+            ? _channelId
+            : null,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: '연결 채널'),
+        items: [
+          for (final c in widget.chat.channels)
+            DropdownMenuItem(value: c.id, child: Text(c.label)),
+        ],
+        onChanged: (v) => setState(() => _channelId = v),
+      ),
+      SizedBox(height: 12),
+      DropdownButtonFormField<int>(
+        initialValue: _durationMinutes,
+        decoration: InputDecoration(labelText: '일정 길이'),
+        items: [
+          for (final m in ({
+            15,
+            30,
+            60,
+            90,
+            120,
+            240,
+            _durationMinutes,
+          }.toList()..sort()))
+            DropdownMenuItem(value: m, child: Text('$m분')),
+        ],
+        onChanged: (v) => setState(() => _durationMinutes = v ?? 30),
+      ),
+      SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final date = await showDatePicker(
+                  context: context,
+                  locale: Locale('ko', 'KR'),
+                  initialDate: _date,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2100),
+                );
+                if (date != null) setState(() => _date = date);
+              },
+              icon: Icon(Icons.calendar_today_outlined),
+              label: Text('${_date.year}.${_date.month}.${_date.day}'),
             ),
           ),
-        SizedBox(height: 12),
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? '저장 중...' : '저장'),
+          SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final time = await showTimePicker(
+                  context: context,
+                  initialTime: _time,
+                );
+                if (time != null) setState(() => _time = time);
+              },
+              icon: Icon(Icons.schedule_outlined),
+              label: Text(_time.format(context)),
+            ),
+          ),
+        ],
+      ),
+      if (_error != null)
+        Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: Text(_error!, style: TextStyle(color: context.colors.danger)),
         ),
-      ],
-    ),
+      SizedBox(height: 12),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Text(_saving ? '저장 중...' : '저장'),
+      ),
+    ],
   );
 }

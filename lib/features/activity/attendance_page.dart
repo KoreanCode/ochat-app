@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ochat_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/session/ochat_session.dart';
 import 'presentation/attendance_view_model.dart';
@@ -18,9 +19,7 @@ class AttendancePage extends ConsumerWidget {
     final model = ref.read(provider.notifier);
     ref.listen(provider.select((s) => s.error), (_, error) {
       if (error == null) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
+      showNotice(context, error);
       model.clearError();
     });
     final today = state.today;

@@ -5,12 +5,11 @@ import '../chat/channel_settings_page.dart';
 
 import 'package:flutter/material.dart';
 import '../../core/data/user_repository.dart';
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
 import '../../core/session/session_api.dart';
 import '../../core/widgets/profile_avatar.dart';
-import '../../core/widgets/action_dialogs.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_page.dart';
 import '../chat/search_page.dart';
@@ -386,7 +385,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             if (widget.session.serverUnavailable)
               Positioned.fill(
                 child: ColoredBox(
-                  color: Colors.black54,
+                  color: context.colors.scrim,
                   child: Center(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
@@ -469,7 +468,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           future: chat.participants(),
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return Center(child: CircularProgressIndicator());
+              return const OchatLoading();
             }
             final users = snapshot.data ?? [];
             return Column(
@@ -613,24 +612,7 @@ class _TabIconWithBadge extends StatelessWidget {
         Positioned(
           right: -9,
           top: -7,
-          child: Container(
-            constraints: BoxConstraints(minWidth: 16, minHeight: 16),
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Color.fromARGB(255, 245, 46, 46),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              count > 99 ? '99+' : '$count',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                height: 1,
-              ),
-            ),
-          ),
+          child: OchatCountBadge(count: count, compact: true),
         ),
     ],
   );

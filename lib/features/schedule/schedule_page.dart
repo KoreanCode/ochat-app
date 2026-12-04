@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
-import '../../core/widgets/error_listener.dart';
 import '../chat/chat_controller.dart';
 import 'presentation/schedule_view_model.dart';
 import 'schedule_editor.dart';
@@ -30,42 +29,25 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
   ScheduleState get _state =>
       ref.read(scheduleViewModelProvider(widget.session));
 
-  Future<void> _edit([OchatSchedule? item]) => showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: context.colors.surfaceRaised,
-    builder: (_) => SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: ScheduleEditor(
-          session: widget.session,
-          chat: widget.chat,
-          item: item,
-          initialDate: _state.selected,
-        ),
-      ),
+  Future<void> _edit([OchatSchedule? item]) => showOchatSheet<bool>(
+    context,
+    builder: (_) => ScheduleEditor(
+      session: widget.session,
+      chat: widget.chat,
+      item: item,
+      initialDate: _state.selected,
     ),
   );
 
   Future<void> _delete(OchatSchedule item) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('일정 삭제'),
-        content: Text('‘${item.content}’ 일정을 삭제할까요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text('삭제'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmAction(
+      context,
+      '일정 삭제',
+      message: '‘${item.content}’ 일정을 삭제할까요?',
+      confirmLabel: '삭제',
+      destructive: true,
     );
-    if (confirmed == true) await _model.delete(item);
+    if (confirmed) await _model.delete(item);
   }
 
   String _date(DateTime value) => '${value.month}월 ${value.day}일';
@@ -161,20 +143,6 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
         ),
         SegmentedButton<ScheduleMode>(
           showSelectedIcon: false,
-          style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.selected)
-                  ? const Color(0xFF3A281A)
-                  : Colors.transparent,
-            ),
-            foregroundColor: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.selected)
-                  ? Colors.white
-                  : context.colors.secondaryText,
-            ),
-            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-            splashFactory: NoSplash.splashFactory,
-          ),
           segments: [
             ButtonSegment(value: ScheduleMode.month, label: Text('월')),
             ButtonSegment(value: ScheduleMode.week, label: Text('주')),
@@ -186,7 +154,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
         SizedBox(height: 12),
         Expanded(
           child: state.loading
-              ? Center(child: CircularProgressIndicator())
+              ? const OchatLoading()
               : state.mode == ScheduleMode.month
               ? _month(state)
               : _timeGrid(state),

@@ -40,12 +40,14 @@ lib/
   app.dart, main.dart        ProviderScope, 세션 단계별 첫 화면
   core/
     api/ochat_api.dart       서버 호출 모음(기존 방식)
-    network/                 DioHttpClient(타임아웃, 취소), api_errors.dart
+    network/                 ApiClient(Dio, 타임아웃, 취소), api_errors.dart
     session/                 OchatSession(서버 주소, 쿠키, 사용자, 화면 설정), SessionApi, CookieStore, NativePush
     data/                    여러 기능이 쓰는 Repository(UserRepository)
     models/                  공용 응답 모델, json_helpers
-    design/ochat_design.dart 색, 간격, 글자 토큰
-    widgets/                 공용 위젯
+    ochat_ui.dart            토큰과 공용 컴포넌트 묶음(화면은 이것만 가져온다)
+    presentation/            ViewModel 공통(SessionGuard)
+    design/ochat_design.dart 색, 간격, 글자 토큰과 테마
+    widgets/                 공용 컴포넌트
   features/
     auth, home, chat, files, schedule, todo, activity(알림, 출결), settings(설정, 관리자)
 test/                        위젯, 단위 테스트(가짜 Repository, Dio 어댑터 사용)
@@ -56,11 +58,10 @@ docs/                        설계와 진행 기록
 
 목표는 `View → ViewModel(Riverpod) → Repository → OchatApi → Dio`이다. 상세는 `docs/FLUTTER_ARCHITECTURE_PLAN.md`에 있다.
 
-- **적용 완료**: 할 일(`features/todo`), 알림과 출결(`features/activity`). 새 기능과 전환 작업은 `features/activity`의 `domain`, `data`, `presentation` 구성을 본보기로 삼는다.
-- **부분 적용**: 관리자와 서버 상태는 ViewModel까지 전환했다. 채널 설정, 검색, 공유, 파일함은 서버 호출만 Repository로 옮겼고 화면 상태는 아직 `setState`다.
-- **미적용**: 일정, 홈, 설정 화면.
-- **채팅**: `ChatController`(ChangeNotifier)가 화면 상태(채널 목록, 메시지, 읽음, 전송)를 소유한다. 소켓 이벤트 해석은 `data/chat_socket.dart`, 서버 조회는 `data/message_repository.dart`, 메시지 병합과 전송 제한 시간은 `domain/`에 있다. 채널 목록 상태를 별도 클래스로 떼는 일은 남아 있다. 
-- **임시 구조**: `DioHttpClient`는 `http.BaseClient`를 흉내 내는 어댑터다. 파일 본문은 `OchatApi.download`로 받는다(같은 서버에만 쿠키를 붙인다).
+- **적용 완료**: 할 일, 알림과 출결, 관리자와 서버 상태, 채널 설정, 검색, 공유, 파일함, 일정, 설정, 홈 대시보드. 새 기능은 `features/activity`의 `domain`, `data`, `presentation` 구성을 본보기로 삼고, ViewModel은 `SessionGuard`(`core/presentation/session_guard.dart`)를 쓴다.
+- **위젯에 남기는 상태**: 입력 중인 글자(`TextEditingController`), 고른 탭, 홈 셸의 화면 전환처럼 그 화면 안에서만 쓰는 UI 상태.
+- **채팅**: `ChatController`(ChangeNotifier)가 보고 있는 채널의 메시지, 읽음, 전송을 소유하고 채널과 사용자 목록은 `ChannelDirectory`가 소유한다. 소켓 이벤트 해석은 `data/chat_socket.dart`, 서버 조회는 `data/message_repository.dart`, 메시지 병합과 전송 제한 시간은 `domain/`에 있다. Riverpod으로 옮기는 일은 남아 있다.
+- **파일 본문**: `OchatApi.download`로 받는다(같은 서버에만 쿠키를 붙인다).
 
 코드를 고칠 때의 규칙:
 
@@ -88,9 +89,12 @@ docs/                        설계와 진행 기록
 
 ## 디자인
 
-- 색은 `context.colors`(`OchatPalette`)만 쓴다. 화면 코드에 `Color(0x...)`를 직접 쓰지 않는다.
-- 간격, 모서리, 글자는 `OchatSpace`, `OchatRadius`, `OchatText`를 쓴다.
-- 기준 문서는 `docs/Ochat-Design-System.md`와 `../ochat/docs/design-system.md`다.
+- 화면은 `core/ochat_ui.dart` 하나를 가져와 토큰과 공용 컴포넌트를 쓴다. 사용법과 컴포넌트 목록은 `docs/flutter-components.md`에 있다.
+- 색은 `context.colors`(`OchatPalette`)만 쓴다. 화면 코드에 `Color(0x...)`, `Colors.white`를 직접 쓰지 않는다.
+- 간격, 모서리, 글자는 `OchatSpace`, `OchatGap`, `OchatCorners`, `OchatText`를 쓴다.
+- 버튼, 입력, 칩, 시트, 다이얼로그의 기본 모양은 테마(`_theme`)에서 정한다. 화면에서 따로 꾸미지 않는다.
+- 확인 창, 안내, 하단 시트는 `confirmAction`, `showNotice`, `showOchatSheet`를 쓴다.
+- 규격 기준 문서는 `docs/Ochat-Design-System.md`와 `../ochat/docs/design-system.md`다.
 
 ## 하지 말 것
 
@@ -105,5 +109,5 @@ docs/                        설계와 진행 기록
 - 푸시: `android/app/google-services.json`이 없고 APNs 설정과 실기기 검증이 안 됐다.
 - Android release 빌드가 debug 서명을 쓴다.
 - 다중 워크스페이스, 업로드 진행률 표시, 앱 안 실시간 알림(`new-notification`)은 아직 없다.
-- 공용 컴포넌트(버튼, 입력, 리스트 셀)는 아직 화면마다 따로 만든다.
-- CI와 Flavor(dev, staging, prod)가 없다.
+- 간격과 글자 크기를 숫자로 직접 쓴 화면 코드가 아직 남아 있다. 그 화면을 고칠 때 토큰으로 바꾼다.
+- Flavor(dev, staging, prod)가 없다.

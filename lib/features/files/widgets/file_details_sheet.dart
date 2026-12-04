@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/design/ochat_design.dart';
+import '../../../core/ochat_ui.dart';
 import '../../../core/models/ochat_models.dart';
 
 class FileDetailsSheet extends StatelessWidget {
@@ -41,7 +41,7 @@ class FileDetailsSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(width: 36, child: Divider(thickness: 3)),
+          const OchatSheetHandle(),
           SizedBox(height: 14),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

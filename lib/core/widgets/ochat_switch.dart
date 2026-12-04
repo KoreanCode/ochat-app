@@ -33,7 +33,7 @@ class OchatSwitch extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.colors.onStrong,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -42,5 +42,28 @@ class OchatSwitch extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// 제목과 설명이 있는 켜고 끄는 설정 한 줄.
+class OchatSwitchTile extends StatelessWidget {
+  const OchatSwitchTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: OchatSwitch(value: value, onChanged: onChanged),
   );
 }

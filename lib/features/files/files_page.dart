@@ -8,12 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/api/ochat_api.dart';
-import '../../core/design/ochat_design.dart';
+import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
-import '../../core/widgets/action_dialogs.dart';
-import '../../core/widgets/error_listener.dart';
-import '../../core/widgets/option_sheet.dart';
 import 'presentation/files_view_model.dart';
 import 'share_page.dart';
 import 'widgets/file_details_sheet.dart';
@@ -73,11 +70,11 @@ class _FilesPageState extends ConsumerState<FilesPage> {
         mimeType: MimeType.custom,
         customMimeType: file.mimeType ?? 'application/octet-stream',
       );
-      if (mounted) _showError('파일을 저장했습니다.');
+      if (mounted) showNotice(context, '파일을 저장했습니다.');
     } on ApiException catch (error) {
-      if (mounted) _showError(error.message);
+      if (mounted) showNotice(context, error.message);
     } catch (_) {
-      if (mounted) _showError('파일을 저장하지 못했습니다.');
+      if (mounted) showNotice(context, '파일을 저장하지 못했습니다.');
     }
   }
 
@@ -95,32 +92,22 @@ class _FilesPageState extends ConsumerState<FilesPage> {
         ),
       );
     } on ApiException catch (error) {
-      if (mounted) _showError(error.message);
+      if (mounted) showNotice(context, error.message);
     } catch (_) {
-      if (mounted) _showError('파일을 공유하지 못했습니다.');
+      if (mounted) showNotice(context, '파일을 공유하지 못했습니다.');
     }
   }
 
   Future<void> _delete(OchatDriveFile file) async {
     if (!_canDelete(file)) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('파일 삭제'),
-        content: Text('‘${file.filename}’ 파일을 삭제할까요?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text('삭제'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmAction(
+      context,
+      '파일 삭제',
+      message: '‘${file.filename}’ 파일을 삭제할까요?',
+      confirmLabel: '삭제',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     if (await _model.trash('file', file.id) && mounted) Navigator.pop(context);
   }
 
@@ -239,10 +226,6 @@ class _FilesPageState extends ConsumerState<FilesPage> {
     }
   }
 
-  void _showError(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
-
   String _size(int s) {
     if (s < 1024) return '$s B';
     if (s < 1024 * 1024) return '${(s / 1024).toStringAsFixed(1)} KB';
@@ -297,13 +280,7 @@ class _FilesPageState extends ConsumerState<FilesPage> {
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 icon: state.uploading
-                    ? SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: context.colors.onPrimary,
-                        ),
-                      )
+                    ? const OchatButtonSpinner()
                     : Icon(Icons.upload_file, size: 18),
                 label: Text('업로드'),
               ),
@@ -320,134 +297,93 @@ class _FilesPageState extends ConsumerState<FilesPage> {
             ),
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final view in driveViews.entries)
-                Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Semantics(
-                    selected: state.view == view.key,
-                    child: TextButton(
-                      style: ButtonStyle(
-                        splashFactory: NoSplash.splashFactory,
-                        overlayColor: const WidgetStatePropertyAll(
-                          Colors.transparent,
-                        ),
-                        backgroundColor: const WidgetStatePropertyAll(
-                          Colors.transparent,
-                        ),
-                        side: const WidgetStatePropertyAll(BorderSide.none),
-                        minimumSize: const WidgetStatePropertyAll(Size(44, 48)),
-                        foregroundColor: WidgetStatePropertyAll(
-                          state.view == view.key
-                              ? context.colors.primary
-                              : context.colors.secondaryText,
-                        ),
-                        textStyle: WidgetStatePropertyAll(
-                          TextStyle(
-                            fontWeight: state.view == view.key
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                      onPressed: () => model.setView(view.key),
-                      child: Text(view.value),
-                    ),
-                  ),
-                ),
-              if (state.inTrash)
-                TextButton(
-                  onPressed: () async {
-                    if (await confirmAction(context, '휴지통을 영구 삭제할까요?')) {
-                      await model.emptyTrash();
-                    }
-                  },
-                  child: Text('비우기'),
-                ),
-            ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OchatFilterBar.labels(
+            labels: driveViews,
+            selected: state.view,
+            onSelected: model.setView,
+            trailing: state.inTrash
+                ? TextButton(
+                    onPressed: () async {
+                      if (await confirmAction(
+                        context,
+                        '휴지통을 영구 삭제할까요?',
+                        confirmLabel: '비우기',
+                        destructive: true,
+                      )) {
+                        await model.emptyTrash();
+                      }
+                    },
+                    child: const Text('비우기'),
+                  )
+                : null,
           ),
         ),
-        SizedBox(height: 12),
         Expanded(
           child: state.loading
-              ? Center(child: CircularProgressIndicator())
+              ? const OchatLoading()
               : RefreshIndicator(
                   onRefresh: model.load,
                   child: ListView(
                     padding: EdgeInsets.all(12),
                     children: [
                       for (final folder in state.folders)
-                        Card(
-                          margin: EdgeInsets.only(bottom: 8),
-                          child: ListTile(
-                            onTap: () async {
-                              await Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => Scaffold(
-                                    appBar: AppBar(title: Text(folder.name)),
-                                    body: FilesPage(
-                                      session: widget.session,
-                                      folderId: folder.id,
-                                      folderName: folder.name,
-                                    ),
+                        OchatListCard(
+                          onTap: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => Scaffold(
+                                  appBar: AppBar(title: Text(folder.name)),
+                                  body: FilesPage(
+                                    session: widget.session,
+                                    folderId: folder.id,
+                                    folderName: folder.name,
                                   ),
                                 ),
-                              );
-                              await model.load();
-                            },
-                            leading: Icon(
-                              Icons.folder_outlined,
-                              color: context.colors.primary,
-                            ),
-                            onLongPress: () => model.toggleFolder(folder.id),
-                            selected: state.selectedFolders.contains(folder.id),
-                            title: Text(folder.name),
-                            trailing: IconButton(
-                              tooltip: '폴더 메뉴',
-                              icon: Icon(Icons.more_horiz),
-                              onPressed: () =>
-                                  _actions('folder', folder.id, folder.name),
-                            ),
+                              ),
+                            );
+                            await model.load();
+                          },
+                          leading: Icon(
+                            Icons.folder_outlined,
+                            color: context.colors.primary,
+                          ),
+                          onLongPress: () => model.toggleFolder(folder.id),
+                          selected: state.selectedFolders.contains(folder.id),
+                          title: folder.name,
+                          trailing: IconButton(
+                            tooltip: '폴더 메뉴',
+                            icon: Icon(Icons.more_horiz),
+                            onPressed: () =>
+                                _actions('folder', folder.id, folder.name),
                           ),
                         ),
                       for (final file in state.files)
-                        Card(
-                          margin: EdgeInsets.only(bottom: 8),
-                          child: ListTile(
-                            onTap: () => state.selectedCount > 0
-                                ? model.toggleFile(file.id)
-                                : _showDetails(file),
-                            onLongPress: () => model.toggleFile(file.id),
-                            selected: state.selectedFiles.contains(file.id),
-                            leading: Icon(
-                              file.mimeType?.startsWith('image/') == true
-                                  ? Icons.image_outlined
-                                  : Icons.insert_drive_file_outlined,
-                              color: context.colors.secondaryText,
-                            ),
-                            title: Text(file.filename),
-                            subtitle: Text(
-                              _size(file.size),
-                              style: TextStyle(
-                                color: context.colors.tertiaryText,
-                              ),
-                            ),
-                            trailing: IconButton(
-                              onPressed: file.source == 'chat'
-                                  ? null
-                                  : () => _favorite(file),
-                              icon: Icon(
-                                file.isFavorite
-                                    ? Icons.star
-                                    : Icons.star_border,
-                                color: file.isFavorite
-                                    ? context.colors.primary
-                                    : context.colors.tertiaryText,
-                              ),
+                        OchatListCard(
+                          onTap: () => state.selectedCount > 0
+                              ? model.toggleFile(file.id)
+                              : _showDetails(file),
+                          onLongPress: () => model.toggleFile(file.id),
+                          selected: state.selectedFiles.contains(file.id),
+                          leading: Icon(
+                            file.mimeType?.startsWith('image/') == true
+                                ? Icons.image_outlined
+                                : Icons.insert_drive_file_outlined,
+                            color: context.colors.secondaryText,
+                          ),
+                          title: file.filename,
+                          subtitle: _size(file.size),
+                          trailing: IconButton(
+                            onPressed: file.source == 'chat'
+                                ? null
+                                : () => _favorite(file),
+                            icon: Icon(
+                              file.isFavorite ? Icons.star : Icons.star_border,
+                              color: file.isFavorite
+                                  ? context.colors.primary
+                                  : context.colors.tertiaryText,
                             ),
                           ),
                         ),
