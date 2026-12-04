@@ -40,8 +40,9 @@ lib/
   core/
     api/ochat_api.dart       서버 호출 모음(기존 방식)
     network/                 DioHttpClient(타임아웃, 취소), api_errors.dart
-    session/                 OchatSession(서버 주소, 쿠키, 사용자, 화면 설정), NativePush
-    models/ochat_models.dart 응답 모델
+    session/                 OchatSession(서버 주소, 쿠키, 사용자, 화면 설정), SessionApi, CookieStore, NativePush
+    data/                    여러 기능이 쓰는 Repository(UserRepository)
+    models/                  공용 응답 모델, json_helpers
     design/ochat_design.dart 색, 간격, 글자 토큰
     widgets/                 공용 위젯
   features/
@@ -69,7 +70,7 @@ docs/                        설계와 진행 기록
 
 ## 서버 계약
 
-- 인증은 세션 쿠키다. 로그인 응답의 `Set-Cookie`를 저장해 모든 요청과 소켓 연결(`extraHeaders`)에 붙인다. Refresh Token은 없다.
+- 인증은 세션 쿠키다. 로그인 응답의 `Set-Cookie`를 저장해 모든 요청과 소켓 연결(`extraHeaders`)에 붙인다. Refresh Token은 없다. 쿠키는 `CookieStore`(`core/session/cookie_store.dart`)로만 읽고 쓴다(OS 보안 저장소).
 - 로그인 요청에는 `clientType: 'mobile'`을 보낸다.
 - 응답 본문의 `success: false`도 실패로 처리한다. 401은 로그아웃, 403은 권한 오류, 연결 실패는 로그아웃하지 않는다.
 - 쓰기 요청은 자동 재전송하지 않는다. 메시지 전송만 `clientTempId`로 중복을 막고 사용자가 직접 재전송한다.
@@ -102,5 +103,7 @@ docs/                        설계와 진행 기록
 
 - 푸시: `android/app/google-services.json`이 없고 APNs 설정과 실기기 검증이 안 됐다.
 - Android release 빌드가 debug 서명을 쓴다.
-- 쿠키를 SharedPreferences에 평문으로 저장한다(보안 저장소 이전 예정).
+- iOS 빌드: Xcode 27.1은 최소 iOS 15 미만 설정을 거부한다. 현재 Runner와 일부 Pod가 13.0 이하라 이 Xcode로는 빌드되지 않는다. 최소 지원 버전을 올릴지는 정해지지 않았다.
+- 다중 워크스페이스, 업로드 진행률 표시, 앱 안 실시간 알림(`new-notification`)은 아직 없다.
+- 공용 컴포넌트(버튼, 입력, 리스트 셀)는 아직 화면마다 따로 만든다.
 - CI와 Flavor(dev, staging, prod)가 없다.

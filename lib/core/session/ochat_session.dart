@@ -3,14 +3,17 @@ import 'native_push.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api/ochat_api.dart';
 import '../models/ochat_models.dart';
+import 'cookie_store.dart';
 
 enum SessionPhase { loading, setup, login, ready, unavailable }
 
 class OchatSession extends ChangeNotifier {
   static const _serverKey = 'ochat.serverUrl';
-  static const _cookieKey = 'ochat.sessionCookie';
-  OchatSession({OchatApi? api}) : api = api ?? OchatApi();
+  OchatSession({OchatApi? api, CookieStore? cookieStore})
+    : api = api ?? OchatApi(),
+      _cookies = cookieStore ?? SecureCookieStore();
   final OchatApi api;
+  final CookieStore _cookies;
   late final NativePush push = NativePush(this);
   ThemeMode themeMode = ThemeMode.dark;
   double textScale = 1;
@@ -71,10 +74,13 @@ class OchatSession extends ChangeNotifier {
         .toDouble();
     compact = prefs.getBool('settings.appearance.compact') ?? false;
     serverUrl = prefs.getString(_serverKey);
-    api.cookie = prefs.getString(_cookieKey);
     if (serverUrl == null || serverUrl!.isEmpty) {
+      // 서버를 정하기 전에는 쿠키가 필요 없으므로 보안 저장소를 읽지 않는다.
       phase = SessionPhase.setup;
     } else {
+      final cookie = await _cookies.read();
+      if (!_current(version)) return;
+      api.cookie = cookie;
       try {
         final restored = await api.currentUser(serverUrl!);
         if (!_current(version)) return;
@@ -83,7 +89,7 @@ class OchatSession extends ChangeNotifier {
       } on ApiUnauthorizedException {
         if (!_current(version)) return;
         api.cookie = null;
-        await prefs.remove(_cookieKey);
+        await _cookies.clear();
         if (!_current(version)) return;
         phase = SessionPhase.login;
       } catch (_) {
@@ -109,7 +115,7 @@ class OchatSession extends ChangeNotifier {
     serverUrl = nextUrl;
     final prefs = await SharedPreferences.getInstance();
     if (!_current(version)) return;
-    await prefs.remove(_cookieKey);
+    await _cookies.clear();
     await prefs.setString(_serverKey, serverUrl!);
     if (!_current(version)) return;
     phase = SessionPhase.login;
@@ -129,9 +135,8 @@ class OchatSession extends ChangeNotifier {
     if (!_current(version)) return;
     user = loggedIn;
     serverUnavailable = false;
-    final prefs = await SharedPreferences.getInstance();
-    if (!_current(version)) return;
-    if (api.cookie != null) await prefs.setString(_cookieKey, api.cookie!);
+    final cookie = api.cookie;
+    if (cookie != null) await _cookies.write(cookie);
     if (!_current(version)) return;
     phase = SessionPhase.ready;
     await push.sync();
@@ -145,9 +150,7 @@ class OchatSession extends ChangeNotifier {
     if (!_current(version)) return;
     api.cookie = null;
     user = null;
-    final prefs = await SharedPreferences.getInstance();
-    if (!_current(version)) return;
-    await prefs.remove(_cookieKey);
+    await _cookies.clear();
     if (!_current(version)) return;
     phase = SessionPhase.setup;
     notifyListeners();
@@ -162,9 +165,7 @@ class OchatSession extends ChangeNotifier {
     api.cookie = null;
     user = null;
     serverUnavailable = false;
-    final prefs = await SharedPreferences.getInstance();
-    if (!_current(version)) return;
-    await prefs.remove(_cookieKey);
+    await _cookies.clear();
     if (!_current(version)) return;
     phase = SessionPhase.login;
     notifyListeners();
