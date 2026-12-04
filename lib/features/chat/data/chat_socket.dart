@@ -22,6 +22,12 @@ abstract interface class ChatSocketListener {
 
   /// 채널 생성, 이름 변경, 삭제, 멤버 변경.
   void onChannelsChanged();
+
+  /// 다른 사람이 나와의 DM을 열었다.
+  void onDmOpened();
+
+  /// 예약한 시각이 된 일정.
+  void onScheduleAlert(OchatSchedule schedule);
   void onUnreadChanged();
   void onOnlineUsers(Set<String> usernames);
   void onProfileUpdated();
@@ -179,6 +185,14 @@ class ChatSocket {
               .map((value) => value['username']?.toString() ?? '')
               .where((username) => username.isNotEmpty)
               .toSet(),
+        );
+      }
+    });
+    on('dm-opened', (_) => listener.onDmOpened());
+    on('schedule-alert', (data) {
+      if (data is Map) {
+        listener.onScheduleAlert(
+          OchatSchedule.fromJson(Map<String, dynamic>.from(data)),
         );
       }
     });

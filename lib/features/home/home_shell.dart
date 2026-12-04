@@ -39,7 +39,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    chat = ChatController(widget.session)..start();
+    chat = ChatController(widget.session)
+      ..onScheduleAlertReceived = _showScheduleAlert
+      ..start();
     widget.session.push.onOpenChannel = _openChatFromHome;
     widget.session.push.openPending();
     _connectionTimer = Timer.periodic(
@@ -60,6 +62,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     chat.setAppActive(state == AppLifecycleState.resumed);
+  }
+
+  void _showScheduleAlert(OchatSchedule schedule) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('일정 알림: ${schedule.content}'),
+        action: schedule.channelId.isEmpty
+            ? null
+            : SnackBarAction(
+                label: '채널 열기',
+                onPressed: () => _openChatFromHome(schedule.channelId),
+              ),
+      ),
+    );
   }
 
   Future<void> _retryConnection() async {

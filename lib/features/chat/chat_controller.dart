@@ -472,7 +472,11 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
     uploadingAttachments = true;
     notifyListeners();
     try {
-      final files = result.files.take(5).map((file) {
+      if (result.files.length > maxAttachmentsPerMessage) {
+        error =
+            '파일은 한 번에 $maxAttachmentsPerMessage개까지 첨부할 수 있습니다. 앞의 $maxAttachmentsPerMessage개만 첨부합니다.';
+      }
+      final files = result.files.take(maxAttachmentsPerMessage).map((file) {
         final bytes = file.bytes;
         if (bytes == null) throw const ApiException('선택한 파일을 읽을 수 없습니다.');
         final mimeType = attachmentMimeType(file.extension);
@@ -704,6 +708,16 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
   void onChannelsChanged() => refreshChannels();
 
   @override
+  void onDmOpened() => refreshDirectChannels();
+
+  /// 예약 시각이 된 일정을 화면에 알릴 때 부른다. 홈 화면이 등록한다.
+  void Function(OchatSchedule schedule)? onScheduleAlertReceived;
+
+  @override
+  void onScheduleAlert(OchatSchedule schedule) =>
+      onScheduleAlertReceived?.call(schedule);
+
+  @override
   void onUnreadChanged() => refreshUnreadChannelCounts();
 
   @override
@@ -771,6 +785,7 @@ class ChatController extends ChangeNotifier implements ChatSocketListener {
     _unreadRefreshTimer?.cancel();
     _socket?.dispose();
     _sends.dispose();
+    onScheduleAlertReceived = null;
     super.dispose();
   }
 }

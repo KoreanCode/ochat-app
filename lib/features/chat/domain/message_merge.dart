@@ -34,6 +34,9 @@ List<OchatMessage> mergeMessages(
     ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 }
 
+/// 메시지 하나에 붙일 수 있는 첨부 개수. 서버의 MAX_FILES_PER_MESSAGE와 같다.
+const maxAttachmentsPerMessage = 5;
+
 /// 채팅 첨부 업로드에 쓰는 MIME 형식. 모르는 확장자는 일반 파일로 보낸다.
 String attachmentMimeType(String? extension) =>
     switch (extension?.toLowerCase()) {
