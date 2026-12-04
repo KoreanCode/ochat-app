@@ -5,6 +5,7 @@ import 'package:ochat_app/core/models/ochat_models.dart';
 import 'package:ochat_app/core/session/ochat_session.dart';
 import 'package:ochat_app/features/chat/presentation/channel_settings_view_model.dart';
 import 'package:ochat_app/features/chat/presentation/search_view_model.dart';
+import 'package:ochat_app/features/files/domain/share_models.dart';
 import 'package:ochat_app/features/files/presentation/files_view_model.dart';
 import 'package:ochat_app/features/files/presentation/share_view_model.dart';
 import 'package:ochat_app/features/home/presentation/home_dashboard_view_model.dart';
@@ -215,6 +216,24 @@ void main() {
     );
     expect(api.calls.first.body, {'role': 'editor'});
     expect(api.calls.last.path, '/api/drive/items/folder/f1/permissions');
+  });
+
+  test('share permission falls back to everyone when the name is blank', () {
+    SharePermission of(Map<String, dynamic> json) =>
+        SharePermission.fromJson(json);
+    expect(
+      of({'principalType': 'everyone', 'principalId': ''}).label,
+      '모든 사용자',
+    );
+    expect(of({'principalType': 'user', 'principalId': 'kim'}).label, 'kim');
+    expect(
+      of({
+        'principalType': 'user',
+        'principalId': 'kim',
+        'displayName': '김',
+      }).label,
+      '김',
+    );
   });
 
   test('share settings mark a failed first load for retry', () async {

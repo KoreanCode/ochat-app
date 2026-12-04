@@ -94,9 +94,9 @@ class NativePush {
       });
       status = result['configured'] == true
           ? '서버 등록 완료'
-          : '기기 등록 완료 · 서버 푸시 설정 필요';
+          : '기기 등록 완료, 서버 푸시 설정 필요';
     } catch (_) {
-      status = '서버 등록 실패 · 다시 시도해주세요.';
+      status = '서버 등록 실패, 다시 시도해주세요.';
     }
   }
 

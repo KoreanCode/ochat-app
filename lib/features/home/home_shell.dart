@@ -68,6 +68,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('일정 알림: ${schedule.content}'),
+        // 동작 버튼이 있으면 기본값이 계속 표시라서 직접 닫히게 한다.
+        persist: false,
+        duration: const Duration(seconds: 6),
         action: schedule.channelId.isEmpty
             ? null
             : SnackBarAction(

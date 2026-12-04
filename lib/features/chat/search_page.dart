@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/ochat_models.dart';
-import '../../core/widgets/error_listener.dart';
+import '../../core/ochat_ui.dart';
 import 'chat_controller.dart';
 import 'presentation/search_view_model.dart';
 
@@ -71,10 +71,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       body: Column(
         children: [
           if (current != null)
-            SwitchListTile(
-              title: const Text('현재 채널에서만 검색'),
-              value: state.channelOnly,
-              onChanged: model.setChannelOnly,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: OchatSpace.x4),
+              child: OchatSwitchTile(
+                title: '현재 채널에서만 검색',
+                value: state.channelOnly,
+                onChanged: model.setChannelOnly,
+              ),
             ),
           Padding(
             padding: const EdgeInsets.all(12),

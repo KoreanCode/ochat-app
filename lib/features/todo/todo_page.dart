@@ -145,7 +145,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
             children: [
               Expanded(
                 child: Text(
-                  '$active개 진행 중 · $completed개 완료',
+                  '$active개 진행 중, $completed개 완료',
                   style: TextStyle(color: context.colors.tertiaryText),
                 ),
               ),

@@ -42,7 +42,17 @@ class ChannelSettingsPage extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(channel.label)),
+      appBar: AppBar(
+        // 이름이나 별칭을 바꾸면 채널 목록이 갱신되므로 제목도 따라가게 한다.
+        title: ListenableBuilder(
+          listenable: chat,
+          builder: (context, _) => Text(
+            chat.channels
+                .firstWhere((c) => c.id == channel.id, orElse: () => channel)
+                .label,
+          ),
+        ),
+      ),
       body: ListView(
         children: [
           ListTile(

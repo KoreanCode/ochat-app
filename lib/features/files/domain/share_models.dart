@@ -15,7 +15,13 @@ class SharePermission {
 
   /// 서버 값: viewer, editor, owner.
   final String role;
-  String get label => displayName ?? principalId ?? '모든 사용자';
+  String get label {
+    for (final value in [displayName, principalId]) {
+      if (value != null && value.trim().isNotEmpty) return value;
+    }
+    return '모든 사용자';
+  }
+
   bool get isUser => principalType == 'user';
   bool get isOwner => role == 'owner';
 

@@ -246,7 +246,7 @@ class _FilesPageState extends ConsumerState<FilesPage> {
             children: [
               TextButton(
                 onPressed: model.clearSelection,
-                child: Text('$state.selectedCount개 선택 취소'),
+                child: Text('${state.selectedCount}개 선택 취소'),
               ),
               TextButton(onPressed: _bulkMove, child: Text('이동')),
               TextButton(

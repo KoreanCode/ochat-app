@@ -187,7 +187,7 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
                           ? '첨부 파일'
                           : message.content,
                       subtitle:
-                          '${message.authorDisplayName} · ${message.isDm ? 'DM' : '# ${message.channelName}'}',
+                          '${message.authorDisplayName}, ${message.isDm ? 'DM' : '# ${message.channelName}'}',
                       trailingText: _timeLabel(message.createdAt),
                       onTap: () => widget.onOpenChannel(message.channelId),
                     ),

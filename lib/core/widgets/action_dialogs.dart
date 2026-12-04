@@ -10,6 +10,11 @@ Future<String?> promptText(
   bool secret = false,
 }) async {
   final controller = TextEditingController(text: initial);
+  void submit(BuildContext context) {
+    final value = controller.text.trim();
+    if (value.isNotEmpty) Navigator.pop(context, value);
+  }
+
   final result = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
@@ -20,6 +25,9 @@ Future<String?> promptText(
         obscureText: secret,
         minLines: 1,
         maxLines: multiline ? 5 : 1,
+        // 여러 줄 입력에서는 Enter가 줄바꿈이라 한 줄일 때만 바로 확인한다.
+        textInputAction: multiline ? null : TextInputAction.done,
+        onSubmitted: multiline ? null : (_) => submit(context),
         decoration: InputDecoration(hintText: title),
       ),
       actions: [
@@ -27,14 +35,7 @@ Future<String?> promptText(
           onPressed: () => Navigator.pop(context),
           child: const Text('취소'),
         ),
-        FilledButton(
-          onPressed: () {
-            if (controller.text.trim().isNotEmpty) {
-              Navigator.pop(context, controller.text.trim());
-            }
-          },
-          child: const Text('확인'),
-        ),
+        FilledButton(onPressed: () => submit(context), child: const Text('확인')),
       ],
     ),
   );

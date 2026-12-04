@@ -337,6 +337,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       OchatPageHeading(title: '화면'),
+      OchatGap.h5,
       DropdownButtonFormField<ThemeMode>(
         initialValue: widget.session.themeMode,
         decoration: InputDecoration(labelText: '테마'),

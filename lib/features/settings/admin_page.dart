@@ -22,7 +22,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     if (display == null || !mounted) return;
     final password = await promptText(
       context,
-      '초기 비밀번호 (8자 이상 영문·숫자)',
+      '초기 비밀번호 (8자 이상 영문, 숫자)',
       secret: true,
     );
     if (password == null) return;
@@ -71,7 +71,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
               for (final u in state.users)
                 ListTile(
                   title: Text(u.displayName),
-                  subtitle: Text('${u.username} · ${u.role}'),
+                  subtitle: Text('${u.username}, ${u.role}'),
                   trailing: PopupMenuButton<String>(
                     enabled: !busy,
                     onSelected: (action) async {
@@ -181,8 +181,8 @@ class _AdminPageState extends ConsumerState<AdminPage> {
             children: [
               for (final log in state.logs)
                 ListTile(
-                  title: Text('${log.action} · ${log.actorLabel}'),
-                  subtitle: Text('${log.createdAt} · ${log.targetId ?? ''}'),
+                  title: Text('${log.action}, ${log.actorLabel}'),
+                  subtitle: Text('${log.createdAt}, ${log.targetId ?? ''}'),
                 ),
             ],
           ),

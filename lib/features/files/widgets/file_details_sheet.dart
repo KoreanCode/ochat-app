@@ -77,7 +77,7 @@ class FileDetailsSheet extends StatelessWidget {
                       ),
                       SizedBox(height: 5),
                       Text(
-                        '${file.mimeType?.split('/').last.toUpperCase() ?? '파일'} · ${_size(file.size)}',
+                        '${file.mimeType?.split('/').last.toUpperCase() ?? '파일'}, ${_size(file.size)}',
                         style: TextStyle(color: context.colors.tertiaryText),
                       ),
                     ],

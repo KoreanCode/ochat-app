@@ -78,7 +78,7 @@ class AttendancePage extends ConsumerWidget {
                 '${record.date} ${state.everyone ? record.displayName ?? record.username : ''}',
               ),
               subtitle: Text(
-                '출근 ${_time(record.clockIn)} · 퇴근 ${_time(record.clockOut)}',
+                '출근 ${_time(record.clockIn)}, 퇴근 ${_time(record.clockOut)}',
               ),
             ),
           if (!state.loading && state.records.isEmpty)
