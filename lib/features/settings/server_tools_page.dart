@@ -21,7 +21,7 @@ class ServerToolsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('서버 기능 상태')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(OchatSpace.x4),
         children: [
           for (final check in state.checks)
             ListTile(title: Text(check.label), subtitle: Text(check.status)),

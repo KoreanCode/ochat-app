@@ -35,19 +35,15 @@ class _TodoPageState extends ConsumerState<TodoPage> {
   }
 
   Future<void> _edit([OchatTodo? todo]) async {
-    await showModalBottomSheet<OchatTodo>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.colors.surfaceRaised,
+    await showOchatSheet<OchatTodo>(
+      context,
       builder: (context) => TodoEditor(onSave: _viewModel.save, todo: todo),
     );
   }
 
   Future<void> _showDetail(OchatTodo todo) async {
-    final action = await showModalBottomSheet<TodoDetailAction>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.colors.surfaceRaised,
+    final action = await showOchatSheet<TodoDetailAction>(
+      context,
       builder: (context) => TodoDetailSheet(todo: todo),
     );
     if (!mounted) return;
@@ -95,8 +91,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
               SizedBox(width: 5),
               Text(
                 label,
-                style: TextStyle(
-                  fontSize: 12,
+                style: OchatText.caption.copyWith(
                   color: context.colors.tertiaryText,
                 ),
               ),
@@ -140,7 +135,12 @@ class _TodoPageState extends ConsumerState<TodoPage> {
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
+          padding: EdgeInsets.fromLTRB(
+            OchatSpace.x4,
+            14,
+            OchatSpace.x4,
+            OchatSpace.x2,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -172,7 +172,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
                   ),
                 ),
               ),
-              SizedBox(width: 8),
+              OchatGap.w2,
               FilledButton.icon(
                 onPressed: () => _edit(),
                 icon: Icon(Icons.add, size: 18),
@@ -182,7 +182,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: OchatSpace.x4),
           child: TextField(
             onChanged: _viewModel.search,
             decoration: InputDecoration(
@@ -192,16 +192,16 @@ class _TodoPageState extends ConsumerState<TodoPage> {
           ),
         ),
         if (model.filtersOpen)
-          Container(
-            width: double.infinity,
-            margin: EdgeInsets.fromLTRB(16, 12, 16, 8),
-            padding: EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: context.colors.surface,
-              borderRadius: BorderRadius.all(OchatRadius.surface),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              OchatSpace.x4,
+              OchatSpace.x3,
+              OchatSpace.x4,
+              OchatSpace.x2,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: OchatPanel(
+              padding: EdgeInsets.all(OchatSpace.x3),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _filterGroup(
                   '상태',
@@ -238,18 +238,13 @@ class _TodoPageState extends ConsumerState<TodoPage> {
               ],
             ),
           ),
-        if (!model.filtersOpen) SizedBox(height: 12),
+        if (!model.filtersOpen) OchatGap.h3,
         Divider(height: 1),
         if (model.error != null)
           AsyncFeedback(message: model.error!, onRetry: _load),
         Expanded(
           child: model.loading
-              ? Center(
-                  child: Semantics(
-                    label: '할 일 불러오는 중',
-                    child: CircularProgressIndicator(),
-                  ),
-                )
+              ? Semantics(label: '할 일 불러오는 중', child: const OchatLoading())
               : visible.isEmpty
               ? AsyncFeedback(
                   message: '표시할 할 일이 없습니다.',
@@ -259,9 +254,9 @@ class _TodoPageState extends ConsumerState<TodoPage> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView.separated(
-                    padding: EdgeInsets.all(12),
+                    padding: EdgeInsets.all(OchatSpace.x3),
                     itemCount: visible.length,
-                    separatorBuilder: (_, _) => SizedBox(height: 8),
+                    separatorBuilder: (_, _) => OchatGap.h2,
                     itemBuilder: (context, index) {
                       final todo = visible[index];
                       final priorityColor = switch (todo.priority) {
@@ -271,9 +266,9 @@ class _TodoPageState extends ConsumerState<TodoPage> {
                       };
                       return Material(
                         color: context.colors.surface,
-                        borderRadius: BorderRadius.all(OchatRadius.surface),
+                        borderRadius: OchatCorners.surface,
                         child: InkWell(
-                          borderRadius: BorderRadius.all(OchatRadius.surface),
+                          borderRadius: OchatCorners.surface,
                           onTap: () => _showDetail(todo),
                           child: Padding(
                             padding: EdgeInsets.all(OchatSpace.x2),
@@ -295,7 +290,9 @@ class _TodoPageState extends ConsumerState<TodoPage> {
                                 ),
                                 Expanded(
                                   child: Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    padding: EdgeInsets.symmetric(
+                                      vertical: OchatSpace.x2,
+                                    ),
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
@@ -319,10 +316,9 @@ class _TodoPageState extends ConsumerState<TodoPage> {
                                               todo.description,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
+                                              style: OchatText.caption.copyWith(
                                                 color:
                                                     context.colors.tertiaryText,
-                                                fontSize: 12,
                                               ),
                                             ),
                                           ),

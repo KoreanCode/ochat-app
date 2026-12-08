@@ -73,40 +73,25 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     if (message.isPending || message.isDeleted) {
       return;
     }
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (message.sendFailed)
-              ListTile(
-                leading: const Icon(Icons.refresh),
-                title: const Text('메시지 재전송'),
-                onTap: () => Navigator.pop(context, 'retry'),
-              ),
-            ListTile(
-              title: const Text('답장'),
-              onTap: () => Navigator.pop(context, 'reply'),
-            ),
-            ListTile(
-              title: const Text('복사'),
-              onTap: () => Navigator.pop(context, 'copy'),
-            ),
-            if (message.authorUsername == widget.session.user?.username)
-              ListTile(
-                title: Text('메시지 수정'),
-                onTap: () => Navigator.pop(context, 'edit'),
-              ),
-            if (message.authorUsername == widget.session.user?.username ||
-                _model.canCreateChannels)
-              ListTile(
-                title: Text('메시지 삭제'),
-                onTap: () => Navigator.pop(context, 'delete'),
-              ),
-          ],
-        ),
-      ),
+    final mine = message.authorUsername == widget.session.user?.username;
+    const labels = {
+      'retry': '메시지 재전송',
+      'reply': '답장',
+      'copy': '복사',
+      'edit': '메시지 수정',
+      'delete': '메시지 삭제',
+    };
+    final action = await pickOption<String>(
+      context,
+      options: [
+        if (message.sendFailed) 'retry',
+        'reply',
+        'copy',
+        if (mine) 'edit',
+        if (mine || _model.canCreateChannels) 'delete',
+      ],
+      label: (option) => labels[option]!,
+      icon: (option) => option == 'retry' ? Icons.refresh : null,
     );
     if (!mounted) return;
     try {
@@ -253,7 +238,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         ),
         if (state.error != null)
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: OchatSpace.x4),
             child: Text(
               state.error!,
               style: TextStyle(color: context.colors.danger),
@@ -277,7 +262,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           ),
         if (state.aiBusy)
           Padding(
-            padding: EdgeInsets.all(8),
+            padding: EdgeInsets.all(OchatSpace.x2),
             child: Text('AI 비서가 응답하고 있습니다…', style: OchatText.caption),
           ),
         if (_mention != null)
@@ -286,7 +271,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: context.colors.onStrong,
-              borderRadius: BorderRadius.all(OchatRadius.control),
+              borderRadius: OchatCorners.control,
             ),
             constraints: const BoxConstraints(maxHeight: 160),
             child: ListView(
@@ -310,7 +295,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         constraints: const BoxConstraints(minHeight: 32),
                         alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
+                          horizontal: OchatSpace.x4,
                           vertical: 6,
                         ),
                         child: Text(
@@ -333,11 +318,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             height: 52,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: OchatSpace.x3),
               children: [
                 for (final file in state.draftAttachments)
                   Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.only(right: OchatSpace.x2),
                     child: InputChip(
                       avatar: const Icon(Icons.attach_file, size: 16),
                       label: Text(file.filename),
@@ -360,14 +345,19 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           key: const ValueKey('chat-composer'),
           top: false,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(12, 4, 12, 16),
+            padding: EdgeInsets.fromLTRB(
+              OchatSpace.x3,
+              OchatSpace.x1,
+              OchatSpace.x3,
+              OchatSpace.x4,
+            ),
             child: Container(
               constraints: BoxConstraints(minHeight: 46),
               padding: EdgeInsets.symmetric(horizontal: 6),
               decoration: BoxDecoration(
                 color: context.colors.input,
                 border: Border.all(color: context.colors.border),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: OchatCorners.surface,
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -393,7 +383,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         hintText: '메시지를 입력하세요',
                         isDense: true,
                         filled: false,
-                        contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        contentPadding: EdgeInsets.symmetric(
+                          vertical: OchatSpace.x3,
+                        ),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,

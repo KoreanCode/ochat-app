@@ -57,7 +57,7 @@ class _ChannelDrawerState extends ConsumerState<ChannelDrawer> {
             ),
           if (!widget.asPage) Divider(),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: OchatSpace.x4),
             child: Row(
               children: [
                 Transform.translate(
@@ -126,16 +126,11 @@ class _ChannelDrawerState extends ConsumerState<ChannelDrawer> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: context.colors.surfaceRaised,
-                    builder: (context) => SafeArea(
-                      top: false,
-                      child: _CreateChannelSheet(
-                        session: widget.session,
-                        onCreated: widget.onClose,
-                      ),
+                  onPressed: () => showOchatSheet<void>(
+                    context,
+                    builder: (context) => _CreateChannelSheet(
+                      session: widget.session,
+                      onCreated: widget.onClose,
                     ),
                   ),
                   icon: Icon(Icons.add),
@@ -382,43 +377,31 @@ class _CreateChannelSheetState extends ConsumerState<_CreateChannelSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(
-      left: OchatSpace.x4,
-      right: OchatSpace.x4,
-      top: OchatSpace.x2,
-      bottom: MediaQuery.viewInsetsOf(context).bottom + OchatSpace.x4,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const OchatSheetHandle(),
-        SizedBox(height: OchatSpace.x4),
-        Text('채널 추가', style: OchatText.heading2),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text('비공개 채널'),
-          subtitle: Text('초대받은 멤버만 참여할 수 있습니다.'),
-          value: _private,
-          onChanged: _chat.canCreateChannels
-              ? (v) => setState(() => _private = v ?? true)
-              : null,
-        ),
-        SizedBox(height: OchatSpace.x3),
-        TextField(
-          controller: _name,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _create(),
-          decoration: InputDecoration(labelText: '채널명', hintText: '예: 프로젝트-공지'),
-        ),
-        SizedBox(height: OchatSpace.x3),
-        FilledButton(
-          onPressed: _creating ? null : _create,
-          child: _creating ? const OchatButtonSpinner() : Text('채널 만들기'),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => OchatSheetBody(
+    title: '채널 추가',
+    children: [
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text('비공개 채널'),
+        subtitle: Text('초대받은 멤버만 참여할 수 있습니다.'),
+        value: _private,
+        onChanged: _chat.canCreateChannels
+            ? (v) => setState(() => _private = v ?? true)
+            : null,
+      ),
+      OchatGap.h3,
+      TextField(
+        controller: _name,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _create(),
+        decoration: InputDecoration(labelText: '채널명', hintText: '예: 프로젝트-공지'),
+      ),
+      OchatGap.h3,
+      FilledButton(
+        onPressed: _creating ? null : _create,
+        child: _creating ? const OchatButtonSpinner() : Text('채널 만들기'),
+      ),
+    ],
   );
 }

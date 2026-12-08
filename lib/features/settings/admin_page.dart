@@ -56,7 +56,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(OchatSpace.x4),
         children: [
           if (busy) const LinearProgressIndicator(),
           ExpansionTile(

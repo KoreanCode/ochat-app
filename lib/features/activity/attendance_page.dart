@@ -26,10 +26,10 @@ class AttendancePage extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: model.refresh,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(OchatSpace.x4),
         children: [
           Text('오늘 출결', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
+          OchatGap.h4,
           Row(
             children: [
               Expanded(
@@ -38,7 +38,7 @@ class AttendancePage extends ConsumerWidget {
                   child: Text('출근 ${_time(today?.clockIn)}'),
                 ),
               ),
-              const SizedBox(width: 8),
+              OchatGap.w2,
               Expanded(
                 child: OutlinedButton(
                   onPressed: state.canClockOut ? model.clockOut : null,
@@ -47,7 +47,7 @@ class AttendancePage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          OchatGap.h6,
           Row(
             children: [
               IconButton(
@@ -83,7 +83,7 @@ class AttendancePage extends ConsumerWidget {
             ),
           if (!state.loading && state.records.isEmpty)
             const Padding(
-              padding: EdgeInsets.all(24),
+              padding: EdgeInsets.all(OchatSpace.x6),
               child: Center(child: Text('출결 기록이 없습니다.')),
             ),
         ],

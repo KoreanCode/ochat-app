@@ -67,7 +67,7 @@ class MessageBubble extends StatelessWidget {
                     color: context.colors.primaryText,
                   ),
                 ),
-                SizedBox(height: 4),
+                OchatGap.h1,
               ],
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -91,7 +91,7 @@ class MessageBubble extends StatelessWidget {
                             color: isMine
                                 ? context.colors.ownMessage
                                 : context.colors.subtle,
-                            borderRadius: BorderRadius.all(OchatRadius.surface),
+                            borderRadius: OchatCorners.surface,
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,7 +138,7 @@ class MessageBubble extends StatelessWidget {
                         ),
                         if (!message.isDeleted &&
                             message.attachments.isNotEmpty) ...[
-                          SizedBox(height: OchatSpace.x1),
+                          OchatGap.h1,
                           for (final attachment in message.attachments)
                             MessageAttachmentTile(
                               attachment: attachment,
@@ -160,7 +160,7 @@ class MessageBubble extends StatelessWidget {
             ],
           ),
         ),
-        if (isMine) SizedBox(width: 8),
+        if (isMine) OchatGap.w2,
         if (isMine && !showIdentity) SizedBox(width: 38),
         if (isMine && showIdentity)
           ProfileAvatar(

@@ -111,46 +111,39 @@ class _FilesPageState extends ConsumerState<FilesPage> {
     if (await _model.trash('file', file.id) && mounted) Navigator.pop(context);
   }
 
-  void _showDetails(OchatDriveFile file) => showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: context.colors.surfaceRaised,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (file.source != 'chat')
-              ListTile(
-                leading: Icon(Icons.manage_accounts_outlined),
-                title: Text('공유 설정'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _sharing('file', file.id, file.filename);
-                },
-              ),
-            if (file.source != 'chat')
-              ListTile(
-                leading: Icon(Icons.more_horiz),
-                title: Text('파일 관리'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _actions('file', file.id, file.filename);
-                },
-              ),
-            FileDetailsSheet(
-              file: file,
-              canDelete: _canDelete(file),
-              onClose: () => Navigator.pop(context),
-              onDownload: () => _download(file),
-              onShare: () => _share(file),
-              onFavorite: file.source == 'chat' ? null : () => _favorite(file),
-              onDelete: _canDelete(file) ? () => _delete(file) : null,
-            ),
-          ],
+  void _showDetails(OchatDriveFile file) => showOchatSheet<void>(
+    context,
+    builder: (context) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (file.source != 'chat')
+          ListTile(
+            leading: Icon(Icons.manage_accounts_outlined),
+            title: Text('공유 설정'),
+            onTap: () {
+              Navigator.pop(context);
+              _sharing('file', file.id, file.filename);
+            },
+          ),
+        if (file.source != 'chat')
+          ListTile(
+            leading: Icon(Icons.more_horiz),
+            title: Text('파일 관리'),
+            onTap: () {
+              Navigator.pop(context);
+              _actions('file', file.id, file.filename);
+            },
+          ),
+        FileDetailsSheet(
+          file: file,
+          canDelete: _canDelete(file),
+          onClose: () => Navigator.pop(context),
+          onDownload: () => _download(file),
+          onShare: () => _share(file),
+          onFavorite: file.source == 'chat' ? null : () => _favorite(file),
+          onDelete: _canDelete(file) ? () => _delete(file) : null,
         ),
-      ),
+      ],
     ),
   );
 
@@ -260,7 +253,12 @@ class _FilesPageState extends ConsumerState<FilesPage> {
             ],
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
+          padding: EdgeInsets.fromLTRB(
+            OchatSpace.x4,
+            14,
+            OchatSpace.x4,
+            OchatSpace.x2,
+          ),
           child: Row(
             children: [
               Expanded(child: Text(title, style: OchatText.heading3)),
@@ -274,7 +272,7 @@ class _FilesPageState extends ConsumerState<FilesPage> {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(44, 36),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                    horizontal: OchatSpace.x3,
                     vertical: 6,
                   ),
                   tapTargetSize: MaterialTapTargetSize.padded,
@@ -288,7 +286,7 @@ class _FilesPageState extends ConsumerState<FilesPage> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: OchatSpace.x4),
           child: TextField(
             onChanged: model.setQuery,
             decoration: InputDecoration(
@@ -326,7 +324,7 @@ class _FilesPageState extends ConsumerState<FilesPage> {
               : RefreshIndicator(
                   onRefresh: model.load,
                   child: ListView(
-                    padding: EdgeInsets.all(12),
+                    padding: EdgeInsets.all(OchatSpace.x3),
                     children: [
                       for (final folder in state.folders)
                         OchatListCard(

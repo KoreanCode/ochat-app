@@ -3,9 +3,15 @@ import '../design/ochat_design.dart';
 
 /// 여러 줄을 한 덩어리로 묶는 바탕.
 class OchatPanel extends StatelessWidget {
-  const OchatPanel({super.key, required this.children, this.padding});
+  const OchatPanel({
+    super.key,
+    required this.children,
+    this.padding,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+  });
   final List<Widget> children;
   final EdgeInsetsGeometry? padding;
+  final CrossAxisAlignment crossAxisAlignment;
 
   @override
   // ListTile의 눌림 효과가 보이도록 Container가 아니라 Material에 색을 칠한다.
@@ -15,7 +21,7 @@ class OchatPanel extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     child: Padding(
       padding: padding ?? EdgeInsets.zero,
-      child: Column(children: children),
+      child: Column(crossAxisAlignment: crossAxisAlignment, children: children),
     ),
   );
 }

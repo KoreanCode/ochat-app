@@ -21,10 +21,10 @@ class AsyncFeedback extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, color: context.colors.tertiaryText, size: 24),
-          const SizedBox(height: OchatSpace.x2),
+          OchatGap.h2,
           Text(message, textAlign: TextAlign.center, style: OchatText.body),
           if (onRetry != null) ...[
-            const SizedBox(height: OchatSpace.x2),
+            OchatGap.h2,
             OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),

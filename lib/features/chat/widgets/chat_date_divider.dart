@@ -23,12 +23,12 @@ class ChatDateDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 20),
+    padding: const EdgeInsets.only(top: OchatSpace.x3, bottom: OchatSpace.x5),
     child: Row(
       children: [
         Expanded(child: Divider(color: context.colors.border, height: 1)),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: OchatSpace.x3),
           child: Text(
             formatChatDay(date),
             style: OchatText.caption.copyWith(

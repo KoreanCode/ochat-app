@@ -24,126 +24,109 @@ class TodoDetailSheet extends StatelessWidget {
       _ => '보통',
     };
     final statusLabel = todo.completed ? '완료' : '진행 중';
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 16),
+    return OchatSheetBody(
+      children: [
+        Row(
+          children: [
+            OchatTag(
+              emphasized: true,
+              icon: Icons.flag_outlined,
+              label: priorityLabel,
+            ),
+            SizedBox(width: 6),
+            OchatTag(
+              emphasized: true,
+              icon: todo.completed
+                  ? Icons.check_circle_outline
+                  : Icons.radio_button_checked_outlined,
+              label: statusLabel,
+            ),
+            Spacer(),
+            IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: Icon(Icons.close, color: context.colors.tertiaryText),
+              tooltip: '닫기',
+            ),
+          ],
+        ),
+        OchatGap.h1,
+        Text(todo.title, style: OchatText.heading2),
+        SizedBox(height: 14),
+        Container(
+          width: double.infinity,
+          padding: EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: context.colors.input,
+            borderRadius: OchatCorners.surface,
+          ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const OchatSheetHandle(),
-              SizedBox(height: 12),
-              Row(
-                children: [
-                  OchatTag(
-                    emphasized: true,
-                    icon: Icons.flag_outlined,
-                    label: priorityLabel,
-                  ),
-                  SizedBox(width: 6),
-                  OchatTag(
-                    emphasized: true,
-                    icon: todo.completed
-                        ? Icons.check_circle_outline
-                        : Icons.radio_button_checked_outlined,
-                    label: statusLabel,
-                  ),
-                  Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: Icon(Icons.close, color: context.colors.tertiaryText),
-                    tooltip: '닫기',
-                  ),
-                ],
-              ),
-              SizedBox(height: 4),
-              Text(todo.title, style: OchatText.heading2),
-              SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: context.colors.input,
-                  borderRadius: BorderRadius.all(OchatRadius.surface),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '설명',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.colors.tertiaryText,
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Text(
-                      todo.description.isEmpty ? '설명이 없습니다.' : todo.description,
-                    ),
-                  ],
+              Text(
+                '설명',
+                style: OchatText.caption.copyWith(
+                  color: context.colors.tertiaryText,
                 ),
               ),
-              SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _DetailInfo(
-                      icon: Icons.calendar_today_outlined,
-                      label: '마감일',
-                      value: _dueDate(),
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: _DetailInfo(
-                      icon: Icons.sell_outlined,
-                      label: '카테고리',
-                      value: todo.category,
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 16),
-              FilledButton(
-                onPressed: () =>
-                    Navigator.pop(context, TodoDetailAction.toggle),
-                child: Text(todo.completed ? '진행 중으로 변경' : '완료 처리'),
-              ),
-              SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () =>
-                          Navigator.pop(context, TodoDetailAction.edit),
-                      icon: Icon(Icons.edit_outlined, size: 17),
-                      label: Text('수정'),
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () =>
-                          Navigator.pop(context, TodoDetailAction.delete),
-                      icon: Icon(
-                        Icons.delete_outline,
-                        size: 17,
-                        color: context.colors.danger,
-                      ),
-                      label: Text(
-                        '삭제',
-                        style: TextStyle(color: context.colors.danger),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              SizedBox(height: 5),
+              Text(todo.description.isEmpty ? '설명이 없습니다.' : todo.description),
             ],
           ),
         ),
-      ),
+        OchatGap.h3,
+        Row(
+          children: [
+            Expanded(
+              child: _DetailInfo(
+                icon: Icons.calendar_today_outlined,
+                label: '마감일',
+                value: _dueDate(),
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: _DetailInfo(
+                icon: Icons.sell_outlined,
+                label: '카테고리',
+                value: todo.category,
+              ),
+            ),
+          ],
+        ),
+        OchatGap.h4,
+        FilledButton(
+          onPressed: () => Navigator.pop(context, TodoDetailAction.toggle),
+          child: Text(todo.completed ? '진행 중으로 변경' : '완료 처리'),
+        ),
+        OchatGap.h2,
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.pop(context, TodoDetailAction.edit),
+                icon: Icon(Icons.edit_outlined, size: 17),
+                label: Text('수정'),
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () =>
+                    Navigator.pop(context, TodoDetailAction.delete),
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 17,
+                  color: context.colors.danger,
+                ),
+                label: Text(
+                  '삭제',
+                  style: TextStyle(color: context.colors.danger),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -158,32 +141,25 @@ class _DetailInfo extends StatelessWidget {
   final String label;
   final String value;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: context.colors.surface,
-      borderRadius: BorderRadius.all(OchatRadius.surface),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 14, color: context.colors.primary),
-            SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                color: context.colors.tertiaryText,
-              ),
+  Widget build(BuildContext context) => OchatPanel(
+    padding: EdgeInsets.all(OchatSpace.x3),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Icon(icon, size: 14, color: context.colors.primary),
+          SizedBox(width: 5),
+          Text(
+            label,
+            style: OchatText.caption.copyWith(
+              color: context.colors.tertiaryText,
             ),
-          ],
-        ),
-        SizedBox(height: 5),
-        Text(value, style: TextStyle(fontWeight: FontWeight.w700)),
-      ],
-    ),
+          ),
+        ],
+      ),
+      SizedBox(height: 5),
+      Text(value, style: TextStyle(fontWeight: FontWeight.w700)),
+    ],
   );
 }
 
@@ -256,160 +232,125 @@ class _TodoEditorState extends State<TodoEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          OchatSpace.x4,
-          OchatSpace.x3,
-          OchatSpace.x4,
-          OchatSpace.x4 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const OchatSheetHandle(),
-            SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  widget.todo == null ? Icons.add_task : Icons.edit_outlined,
-                  size: 18,
-                  color: context.colors.primary,
-                ),
-                SizedBox(width: 7),
-                Text(
-                  widget.todo == null ? '할 일 추가' : '할 일 수정',
-                  style: OchatText.heading2,
-                ),
+  Widget build(BuildContext context) => OchatSheetBody(
+    title: widget.todo == null ? '할 일 추가' : '할 일 수정',
+    titleIcon: widget.todo == null ? Icons.add_task : Icons.edit_outlined,
+    children: [
+      TextField(
+        controller: _title,
+        autofocus: true,
+        decoration: InputDecoration(labelText: '할 일 제목'),
+      ),
+      OchatGap.h3,
+      TextField(
+        controller: _description,
+        minLines: 2,
+        maxLines: 3,
+        decoration: InputDecoration(labelText: '설명 (선택)'),
+      ),
+      OchatGap.h3,
+      Row(
+        children: [
+          Expanded(
+            child: DropdownButtonFormField(
+              initialValue: _priority,
+              decoration: InputDecoration(labelText: '우선순위'),
+              items: [
+                DropdownMenuItem(value: 'high', child: Text('높음')),
+                DropdownMenuItem(value: 'medium', child: Text('보통')),
+                DropdownMenuItem(value: 'low', child: Text('낮음')),
               ],
+              onChanged: (value) => setState(() => _priority = value!),
             ),
-            SizedBox(height: 16),
-            TextField(
-              controller: _title,
-              autofocus: true,
-              decoration: InputDecoration(labelText: '할 일 제목'),
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: DropdownButtonFormField(
+              initialValue: _category,
+              decoration: InputDecoration(labelText: '카테고리'),
+              items:
+                  {
+                        ...['개발', '디자인', 'QA', '관리', '기타'],
+                        _category,
+                      }
+                      .map(
+                        (value) =>
+                            DropdownMenuItem(value: value, child: Text(value)),
+                      )
+                      .toList(),
+              onChanged: (value) => setState(() => _category = value!),
             ),
-            SizedBox(height: 12),
-            TextField(
-              controller: _description,
-              minLines: 2,
-              maxLines: 3,
-              decoration: InputDecoration(labelText: '설명 (선택)'),
-            ),
-            SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField(
-                    initialValue: _priority,
-                    decoration: InputDecoration(labelText: '우선순위'),
-                    items: [
-                      DropdownMenuItem(value: 'high', child: Text('높음')),
-                      DropdownMenuItem(value: 'medium', child: Text('보통')),
-                      DropdownMenuItem(value: 'low', child: Text('낮음')),
-                    ],
-                    onChanged: (value) => setState(() => _priority = value!),
-                  ),
-                ),
-                SizedBox(width: 10),
-                Expanded(
-                  child: DropdownButtonFormField(
-                    initialValue: _category,
-                    decoration: InputDecoration(labelText: '카테고리'),
-                    items:
-                        {
-                              ...['개발', '디자인', 'QA', '관리', '기타'],
-                              _category,
-                            }
-                            .map(
-                              (value) => DropdownMenuItem(
-                                value: value,
-                                child: Text(value),
-                              ),
-                            )
-                            .toList(),
-                    onChanged: (value) => setState(() => _category = value!),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final selected = await showDatePicker(
-                  context: context,
-                  locale: Locale('ko', 'KR'),
-                  initialDate: _dueDate ?? DateTime.now(),
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime(2100),
-                );
-                if (selected != null) setState(() => _dueDate = selected);
-              },
-              icon: Icon(Icons.calendar_today_outlined),
-              label: Text(
-                _dueDate == null
-                    ? '마감일 선택'
-                    : '${_dueDate!.year}.${_dueDate!.month}.${_dueDate!.day}',
-              ),
-            ),
-            if (_dueDate != null)
-              TextButton(
-                onPressed: () => setState(() => _dueDate = null),
-                child: Text('마감일 지우기'),
-              ),
-            if (_error != null) ...[
-              SizedBox(height: 8),
-              Container(
-                padding: EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: context.colors.danger.withValues(alpha: .14),
-                  borderRadius: BorderRadius.all(OchatRadius.control),
-                  border: Border.all(
-                    color: context.colors.danger.withValues(alpha: .45),
-                  ),
-                ),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: context.colors.danger,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _saving ? null : () => Navigator.pop(context),
-                    child: Text('취소'),
-                  ),
-                ),
-                SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _saving ? null : _save,
-                    child: Text(
-                      _saving
-                          ? '저장 중...'
-                          : widget.todo == null
-                          ? '추가'
-                          : '수정',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
+        ],
+      ),
+      OchatGap.h3,
+      OutlinedButton.icon(
+        onPressed: () async {
+          final selected = await showDatePicker(
+            context: context,
+            locale: Locale('ko', 'KR'),
+            initialDate: _dueDate ?? DateTime.now(),
+            firstDate: DateTime(2020),
+            lastDate: DateTime(2100),
+          );
+          if (selected != null) setState(() => _dueDate = selected);
+        },
+        icon: Icon(Icons.calendar_today_outlined),
+        label: Text(
+          _dueDate == null
+              ? '마감일 선택'
+              : '${_dueDate!.year}.${_dueDate!.month}.${_dueDate!.day}',
         ),
       ),
-    ),
+      if (_dueDate != null)
+        TextButton(
+          onPressed: () => setState(() => _dueDate = null),
+          child: Text('마감일 지우기'),
+        ),
+      if (_error != null) ...[
+        OchatGap.h2,
+        Container(
+          padding: EdgeInsets.all(OchatSpace.x3),
+          decoration: BoxDecoration(
+            color: context.colors.danger.withValues(alpha: .14),
+            borderRadius: OchatCorners.control,
+            border: Border.all(
+              color: context.colors.danger.withValues(alpha: .45),
+            ),
+          ),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: TextStyle(color: context.colors.danger, fontSize: 13),
+            ),
+          ),
+        ),
+      ],
+      OchatGap.h2,
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              child: Text('취소'),
+            ),
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(
+                _saving
+                    ? '저장 중...'
+                    : widget.todo == null
+                    ? '추가'
+                    : '수정',
+              ),
+            ),
+          ),
+        ],
+      ),
+    ],
   );
 }

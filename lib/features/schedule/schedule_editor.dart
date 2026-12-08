@@ -102,7 +102,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
           autofocus: true,
           decoration: InputDecoration(labelText: '일정 제목'),
         ),
-        SizedBox(height: 12),
+        OchatGap.h3,
         DropdownButtonFormField<String>(
           initialValue: channels.any((c) => c.id == _channelId)
               ? _channelId
@@ -115,7 +115,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
           ],
           onChanged: (v) => setState(() => _channelId = v),
         ),
-        SizedBox(height: 12),
+        OchatGap.h3,
         DropdownButtonFormField<int>(
           initialValue: _durationMinutes,
           decoration: InputDecoration(labelText: '일정 길이'),
@@ -133,7 +133,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
           ],
           onChanged: (v) => setState(() => _durationMinutes = v ?? 30),
         ),
-        SizedBox(height: 12),
+        OchatGap.h3,
         Row(
           children: [
             Expanded(
@@ -152,7 +152,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
                 label: Text('${_date.year}.${_date.month}.${_date.day}'),
               ),
             ),
-            SizedBox(width: 8),
+            OchatGap.w2,
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () async {
@@ -176,7 +176,7 @@ class _ScheduleEditorState extends ConsumerState<ScheduleEditor> {
               style: TextStyle(color: context.colors.danger),
             ),
           ),
-        SizedBox(height: 12),
+        OchatGap.h3,
         FilledButton(
           onPressed: _saving ? null : _save,
           child: Text(_saving ? '저장 중...' : '저장'),

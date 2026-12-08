@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
-import '../../core/widgets/action_dialogs.dart';
-import '../../core/widgets/error_listener.dart';
-import '../../core/widgets/option_sheet.dart';
+import '../../core/ochat_ui.dart';
 import 'domain/share_models.dart';
 import 'presentation/share_view_model.dart';
 
@@ -56,15 +54,15 @@ class SharePage extends ConsumerWidget {
                       onPressed: model.load,
                       child: const Text('공유 설정을 불러오지 못했습니다. 다시 시도'),
                     )
-                  : const CircularProgressIndicator(),
+                  : const OchatLoading(),
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(OchatSpace.x4),
               children: [
                 Text(name, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 24),
+                OchatGap.h6,
                 const Text('일반 액세스'),
-                const SizedBox(height: 8),
+                OchatGap.h2,
                 DropdownButtonFormField<String>(
                   initialValue: settings.mode,
                   isExpanded: true,
@@ -94,7 +92,7 @@ class SharePage extends ConsumerWidget {
                         }
                       : null,
                 ),
-                const SizedBox(height: 24),
+                OchatGap.h6,
                 Row(
                   children: [
                     const Expanded(child: Text('액세스 권한이 있는 사용자')),
@@ -166,7 +164,7 @@ class SharePage extends ConsumerWidget {
                 ],
                 if (!canManage && !busy)
                   const Padding(
-                    padding: EdgeInsets.only(top: 16),
+                    padding: EdgeInsets.only(top: OchatSpace.x4),
                     child: Text('공유 설정은 이 항목의 소유자가 변경할 수 있습니다.'),
                   ),
                 if (busy) const LinearProgressIndicator(),

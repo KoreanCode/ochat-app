@@ -170,6 +170,84 @@ void main() {
     );
   });
 
+  testWidgets('notice with an action shows the button and runs it', (
+    tester,
+  ) async {
+    var opened = 0;
+    await tester.pumpWidget(
+      host(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showNotice(
+              context,
+              '일정 알림',
+              actionLabel: '채널 열기',
+              onAction: () => opened++,
+            ),
+            child: const Text('show'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('show'));
+    await tester.pump();
+    final bar = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(bar.persist, isFalse);
+    expect(bar.duration, const Duration(seconds: 6));
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.tap(find.text('채널 열기'));
+    expect(opened, 1);
+  });
+
+  testWidgets('pickOption shows the heading and icons and returns the choice', (
+    tester,
+  ) async {
+    String? picked;
+    await tester.pumpWidget(
+      host(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => picked = await pickOption<String>(
+              context,
+              title: '회의',
+              message: '10:00 – 11:00',
+              options: const ['chat', 'edit'],
+              label: (option) => option == 'chat' ? '채널로 이동' : '수정',
+              icon: (option) => option == 'chat' ? Icons.chat_outlined : null,
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('회의'), findsOneWidget);
+    expect(find.text('10:00 – 11:00'), findsOneWidget);
+    expect(find.byIcon(Icons.chat_outlined), findsOneWidget);
+    await tester.tap(find.text('수정'));
+    await tester.pumpAndSettle();
+    expect(picked, 'edit');
+  });
+
+  testWidgets('panel aligns its children as asked', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const OchatPanel(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Text('왼쪽')],
+        ),
+      ),
+    );
+    final column = tester.widget<Column>(
+      find.descendant(
+        of: find.byType(OchatPanel),
+        matching: find.byType(Column),
+      ),
+    );
+    expect(column.crossAxisAlignment, CrossAxisAlignment.start);
+  });
+
   testWidgets('components render in the light theme', (tester) async {
     var on = false;
     await tester.pumpWidget(

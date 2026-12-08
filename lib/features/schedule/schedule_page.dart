@@ -51,38 +51,18 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
       '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
   Future<void> _details(OchatSchedule item) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(item.content),
-              subtitle: Text(
-                '${_date(item.scheduledAt)} ${_time(item.scheduledAt)} – ${_time(scheduleEnd(item))}',
-              ),
-            ),
-            if (item.channelId.isNotEmpty)
-              ListTile(
-                leading: Icon(Icons.chat_outlined),
-                title: Text('연결 채널로 이동'),
-                onTap: () => Navigator.pop(context, 'chat'),
-              ),
-            if (_model.canEdit(item)) ...[
-              ListTile(
-                title: Text('수정'),
-                onTap: () => Navigator.pop(context, 'edit'),
-              ),
-              ListTile(
-                title: Text('삭제'),
-                onTap: () => Navigator.pop(context, 'delete'),
-              ),
-            ],
-          ],
-        ),
-      ),
+    const labels = {'chat': '연결 채널로 이동', 'edit': '수정', 'delete': '삭제'};
+    final action = await pickOption<String>(
+      context,
+      title: item.content,
+      message:
+          '${_date(item.scheduledAt)} ${_time(item.scheduledAt)} – ${_time(scheduleEnd(item))}',
+      options: [
+        if (item.channelId.isNotEmpty) 'chat',
+        if (_model.canEdit(item)) ...['edit', 'delete'],
+      ],
+      label: (option) => labels[option]!,
+      icon: (option) => option == 'chat' ? Icons.chat_outlined : null,
     );
     if (!mounted) return;
     if (action == 'chat') await widget.onOpenChannel(item.channelId);
@@ -100,7 +80,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.all(12),
+          padding: EdgeInsets.all(OchatSpace.x3),
           child: Row(
             children: [
               IconButton(
@@ -147,7 +127,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
           selected: {state.mode},
           onSelectionChanged: (v) => model.setMode(v.first),
         ),
-        SizedBox(height: 12),
+        OchatGap.h3,
         Expanded(
           child: state.loading
               ? const OchatLoading()
@@ -173,7 +153,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
         ),
         Expanded(
           child: GridView.builder(
-            padding: EdgeInsets.all(8),
+            padding: EdgeInsets.all(OchatSpace.x2),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
               childAspectRatio: .65,
@@ -186,7 +166,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
                 onTap: () => _model.openDay(day),
                 child: Container(
                   margin: EdgeInsets.all(2),
-                  padding: EdgeInsets.all(4),
+                  padding: EdgeInsets.all(OchatSpace.x1),
                   decoration: BoxDecoration(
                     color: dayOf(selected) == day
                         ? context.colors.selected
@@ -353,7 +333,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
             child: InkWell(
               onTap: () => _details(p.item),
               child: Container(
-                padding: EdgeInsets.all(4),
+                padding: EdgeInsets.all(OchatSpace.x1),
                 decoration: BoxDecoration(
                   border: Border.all(color: context.colors.strongBorder),
                   borderRadius: BorderRadius.circular(6),

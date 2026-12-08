@@ -37,7 +37,12 @@ class FileDetailsSheet extends StatelessWidget {
   Widget build(BuildContext context) => SafeArea(
     top: false,
     child: Padding(
-      padding: EdgeInsets.fromLTRB(20, 10, 20, 20),
+      padding: EdgeInsets.fromLTRB(
+        OchatSpace.x5,
+        10,
+        OchatSpace.x5,
+        OchatSpace.x5,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -52,7 +57,7 @@ class FileDetailsSheet extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: context.colors.selected,
-                  borderRadius: BorderRadius.all(OchatRadius.control),
+                  borderRadius: OchatCorners.control,
                 ),
                 child: Icon(
                   file.mimeType?.startsWith('image/') == true
@@ -62,10 +67,10 @@ class FileDetailsSheet extends StatelessWidget {
                   size: 30,
                 ),
               ),
-              SizedBox(width: 12),
+              OchatGap.w3,
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(top: 4),
+                  padding: EdgeInsets.only(top: OchatSpace.x1),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -87,13 +92,13 @@ class FileDetailsSheet extends StatelessWidget {
               IconButton(onPressed: onClose, icon: Icon(Icons.close)),
             ],
           ),
-          SizedBox(height: 16),
+          OchatGap.h4,
           Container(
             width: double.infinity,
             padding: EdgeInsets.all(14),
             decoration: BoxDecoration(
               border: Border.all(color: context.colors.border),
-              borderRadius: BorderRadius.all(OchatRadius.control),
+              borderRadius: OchatCorners.control,
             ),
             child: Wrap(
               runSpacing: 14,
@@ -119,7 +124,7 @@ class FileDetailsSheet extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(height: 16),
+          OchatGap.h4,
           Row(
             children: [
               Expanded(
@@ -129,7 +134,7 @@ class FileDetailsSheet extends StatelessWidget {
                   label: Text('다운로드'),
                 ),
               ),
-              SizedBox(width: 8),
+              OchatGap.w2,
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: onShare,
@@ -140,7 +145,7 @@ class FileDetailsSheet extends StatelessWidget {
             ],
           ),
           if (onFavorite != null || canDelete) ...[
-            SizedBox(height: 8),
+            OchatGap.h2,
             Row(
               children: [
                 if (onFavorite != null)
@@ -153,7 +158,7 @@ class FileDetailsSheet extends StatelessWidget {
                       label: Text(file.isFavorite ? '즐겨찾기 해제' : '즐겨찾기'),
                     ),
                   ),
-                if (onFavorite != null && canDelete) SizedBox(width: 8),
+                if (onFavorite != null && canDelete) OchatGap.w2,
                 if (canDelete)
                   Expanded(
                     child: OutlinedButton.icon(
@@ -189,7 +194,7 @@ class _Detail extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(color: context.colors.tertiaryText, fontSize: 12),
+          style: OchatText.caption.copyWith(color: context.colors.tertiaryText),
         ),
         SizedBox(height: 3),
         Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),

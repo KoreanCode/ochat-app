@@ -35,7 +35,10 @@ class MentionText extends StatelessWidget {
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              padding: const EdgeInsets.symmetric(
+                horizontal: OchatSpace.x1,
+                vertical: 1,
+              ),
               decoration: BoxDecoration(
                 color: OchatColor.mentionBackground,
                 borderRadius: BorderRadius.circular(4),
@@ -71,7 +74,7 @@ class MentionText extends StatelessWidget {
               padding: const EdgeInsets.all(OchatSpace.x2),
               decoration: BoxDecoration(
                 color: context.colors.input,
-                borderRadius: const BorderRadius.all(OchatRadius.control),
+                borderRadius: OchatCorners.control,
               ),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,

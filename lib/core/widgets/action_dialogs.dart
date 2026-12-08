@@ -79,8 +79,16 @@ Future<bool> confirmAction(
     true;
 
 /// 화면 아래에 잠깐 뜨는 안내. [isError]면 위험 색으로 보여 준다.
-void showNotice(BuildContext context, String message, {bool isError = false}) {
+/// [actionLabel]과 [onAction]을 주면 오른쪽에 동작 버튼을 둔다.
+void showNotice(
+  BuildContext context,
+  String message, {
+  bool isError = false,
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
   final colors = context.colors;
+  final hasAction = actionLabel != null && onAction != null;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
@@ -88,6 +96,14 @@ void showNotice(BuildContext context, String message, {bool isError = false}) {
         style: isError ? TextStyle(color: colors.onStrong) : null,
       ),
       backgroundColor: isError ? colors.danger : null,
+      // 동작 버튼이 있으면 기본값이 계속 표시라서 직접 닫히게 한다.
+      persist: hasAction ? false : null,
+      duration: hasAction
+          ? const Duration(seconds: 6)
+          : const Duration(seconds: 4),
+      action: hasAction
+          ? SnackBarAction(label: actionLabel, onPressed: onAction)
+          : null,
     ),
   );
 }

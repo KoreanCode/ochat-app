@@ -34,7 +34,7 @@ class _SetupPageState extends State<SetupPage> {
           ),
         ),
         if (error != null) ErrorText(error!),
-        SizedBox(height: 16),
+        OchatGap.h4,
         FilledButton.icon(
           onPressed: () async {
             try {
@@ -117,7 +117,7 @@ class _LoginPageState extends State<LoginPage> {
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(labelText: '사용자명'),
         ),
-        SizedBox(height: 12),
+        OchatGap.h3,
         TextField(
           controller: password,
           obscureText: true,
@@ -125,7 +125,7 @@ class _LoginPageState extends State<LoginPage> {
           decoration: InputDecoration(labelText: '비밀번호'),
         ),
         if (error != null) ErrorText(error!),
-        SizedBox(height: 16),
+        OchatGap.h4,
         FilledButton(
           onPressed: busy ? null : submit,
           child: busy ? const OchatButtonSpinner() : Text('로그인'),
@@ -154,12 +154,12 @@ class OnboardingScaffold extends StatelessWidget {
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(24),
+          padding: EdgeInsets.all(OchatSpace.x6),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 420),
             child: Card(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(OchatSpace.x6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -170,20 +170,20 @@ class OnboardingScaffold extends StatelessWidget {
                         fit: BoxFit.contain,
                       ),
                     ),
-                    SizedBox(height: 24),
+                    OchatGap.h6,
                     Text(
                       "O'chat",
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
-                    SizedBox(height: 24),
+                    OchatGap.h6,
                     Text(title, style: Theme.of(context).textTheme.titleLarge),
                     SizedBox(height: 6),
                     Text(
                       subtitle,
                       style: TextStyle(color: context.colors.secondaryText),
                     ),
-                    SizedBox(height: 24),
+                    OchatGap.h6,
                     child,
                   ],
                 ),

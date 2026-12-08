@@ -94,7 +94,7 @@ class _MessageAttachmentTileState extends State<MessageAttachmentTile> {
       padding: const EdgeInsets.only(top: OchatSpace.x1),
       child: InkWell(
         onTap: _open,
-        borderRadius: const BorderRadius.all(OchatRadius.control),
+        borderRadius: OchatCorners.control,
         child: preview == null
             ? _fileChip(context)
             : FutureBuilder<Uint8List?>(
@@ -106,7 +106,7 @@ class _MessageAttachmentTileState extends State<MessageAttachmentTile> {
                   }
                   if (bytes == null) return _fileChip(context);
                   return ClipRRect(
-                    borderRadius: const BorderRadius.all(OchatRadius.control),
+                    borderRadius: OchatCorners.control,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
                         maxWidth: MessageAttachmentTile.previewSize,
@@ -136,7 +136,7 @@ class _MessageAttachmentTileState extends State<MessageAttachmentTile> {
     height: 90,
     decoration: BoxDecoration(
       color: context.colors.surfaceRaised,
-      borderRadius: const BorderRadius.all(OchatRadius.control),
+      borderRadius: OchatCorners.control,
     ),
     alignment: Alignment.center,
     child: const SizedBox(
@@ -150,7 +150,7 @@ class _MessageAttachmentTileState extends State<MessageAttachmentTile> {
     padding: const EdgeInsets.all(OchatSpace.x2),
     decoration: BoxDecoration(
       color: context.colors.surfaceRaised,
-      borderRadius: const BorderRadius.all(OchatRadius.control),
+      borderRadius: OchatCorners.control,
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -160,7 +160,7 @@ class _MessageAttachmentTileState extends State<MessageAttachmentTile> {
           size: 16,
           color: context.colors.secondaryText,
         ),
-        const SizedBox(width: OchatSpace.x1),
+        OchatGap.w1,
         Flexible(
           child: Text(
             widget.attachment.filename,

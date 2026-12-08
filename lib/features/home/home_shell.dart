@@ -73,19 +73,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   void _showScheduleAlert(OchatSchedule schedule) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('일정 알림: ${schedule.content}'),
-        // 동작 버튼이 있으면 기본값이 계속 표시라서 직접 닫히게 한다.
-        persist: false,
-        duration: const Duration(seconds: 6),
-        action: schedule.channelId.isEmpty
-            ? null
-            : SnackBarAction(
-                label: '채널 열기',
-                onPressed: () => _openChatFromHome(schedule.channelId),
-              ),
-      ),
+    showNotice(
+      context,
+      '일정 알림: ${schedule.content}',
+      actionLabel: schedule.channelId.isEmpty ? null : '채널 열기',
+      onAction: () => _openChatFromHome(schedule.channelId),
     );
   }
 
@@ -177,7 +169,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                             color: context.colors.primary,
                             size: 20,
                           ),
-                          SizedBox(width: OchatSpace.x2),
+                          OchatGap.w2,
                           Expanded(
                             child: Text(
                               selectedChannel.label,
@@ -395,13 +387,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
                         maxHeight: MediaQuery.sizeOf(context).height - 48,
                       ),
                       child: SingleChildScrollView(
-                        padding: EdgeInsets.all(24),
+                        padding: EdgeInsets.all(OchatSpace.x6),
                         child: Container(
                           width: double.infinity,
-                          padding: EdgeInsets.all(20),
+                          padding: EdgeInsets.all(OchatSpace.x5),
                           decoration: BoxDecoration(
                             color: context.colors.surfaceRaised,
-                            borderRadius: BorderRadius.all(OchatRadius.dialog),
+                            borderRadius: OchatCorners.dialog,
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -411,7 +403,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                                 size: 34,
                                 color: context.colors.primary,
                               ),
-                              SizedBox(height: 12),
+                              OchatGap.h3,
                               Text(
                                 '서버 연결 안 됨',
                                 textAlign: TextAlign.center,
@@ -431,13 +423,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                                     ? null
                                     : _retryConnection,
                                 icon: _retryingConnection
-                                    ? SizedBox.square(
-                                        dimension: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: context.colors.onPrimary,
-                                        ),
-                                      )
+                                    ? const OchatButtonSpinner()
                                     : Icon(Icons.refresh),
                                 label: Text(
                                   _retryingConnection ? '연결 확인 중...' : '새로고침',
@@ -462,7 +448,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
   ) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    backgroundColor: context.colors.surfaceRaised,
     builder: (context) => SafeArea(
       child: SizedBox(
         height: 420,
@@ -524,7 +509,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                                             session: widget.session,
                                             size: 96,
                                           ),
-                                          const SizedBox(height: 16),
+                                          OchatGap.h4,
                                           Text('@${user.username}'),
                                         ],
                                       ),

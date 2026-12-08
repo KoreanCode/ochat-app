@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:file_saver/file_saver.dart';
 import '../models/ochat_models.dart';
 import '../session/ochat_session.dart';
+import '../design/ochat_design.dart';
 import 'action_dialogs.dart';
 
 class AttachmentView extends StatefulWidget {
@@ -66,7 +67,7 @@ class _AttachmentViewState extends State<AttachmentView> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(OchatSpace.x4),
           child: FilledButton.icon(
             onPressed: bytes == null
                 ? null

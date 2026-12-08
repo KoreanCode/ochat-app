@@ -161,8 +161,8 @@ class _ChatMessageListState extends State<ChatMessageList>
                       reverse: true,
                       shrinkWrap: true,
                       padding: const EdgeInsets.symmetric(
-                        vertical: 12,
-                        horizontal: 16,
+                        vertical: OchatSpace.x3,
+                        horizontal: OchatSpace.x4,
                       ),
                       itemCount: widget.messageIds.length,
                       itemBuilder: (context, index) => widget.itemBuilder(
@@ -176,7 +176,9 @@ class _ChatMessageListState extends State<ChatMessageList>
                     center: _center,
                     slivers: [
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OchatSpace.x4,
+                        ),
                         sliver: SliverList.builder(
                           itemCount: anchor,
                           itemBuilder: (context, index) =>
@@ -185,7 +187,12 @@ class _ChatMessageListState extends State<ChatMessageList>
                       ),
                       SliverPadding(
                         key: _center,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        padding: const EdgeInsets.fromLTRB(
+                          OchatSpace.x4,
+                          0,
+                          OchatSpace.x4,
+                          OchatSpace.x3,
+                        ),
                         sliver: SliverList.builder(
                           itemCount: widget.messageIds.length - anchor,
                           itemBuilder: (context, index) =>

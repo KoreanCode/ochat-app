@@ -90,7 +90,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(OchatSpace.x3),
             child: TextField(
               controller: input,
               textInputAction: TextInputAction.search,

@@ -62,7 +62,12 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
       onRefresh: load,
       child: ListView(
         physics: AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, 20, 16, 30),
+        padding: EdgeInsets.fromLTRB(
+          OchatSpace.x4,
+          OchatSpace.x5,
+          OchatSpace.x4,
+          30,
+        ),
         children: [
           Text(
             _dateLabel(),
@@ -73,12 +78,12 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
             '${widget.session.user?.displayName ?? '사용자'}님, 안녕하세요',
             style: OchatText.heading1,
           ),
-          SizedBox(height: 4),
+          OchatGap.h1,
           Text(
             '오늘 확인할 내용만 모았습니다.',
             style: TextStyle(color: context.colors.secondaryText),
           ),
-          SizedBox(height: 20),
+          OchatGap.h5,
           Row(
             children: [
               Expanded(
@@ -91,7 +96,7 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
                       : () => widget.onOpenChannel(unreadRooms.first.key),
                 ),
               ),
-              SizedBox(width: 8),
+              OchatGap.w2,
               Expanded(
                 child: _QuickCard(
                   icon: Icons.check_circle_outline,
@@ -100,7 +105,7 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
                   onTap: widget.onOpenTodo,
                 ),
               ),
-              SizedBox(width: 8),
+              OchatGap.w2,
               Expanded(
                 child: _QuickCard(
                   icon: Icons.calendar_today_outlined,
@@ -111,7 +116,7 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
               ),
             ],
           ),
-          SizedBox(height: 20),
+          OchatGap.h5,
           if (state.loading && summary == null)
             Padding(padding: EdgeInsets.all(40), child: const OchatLoading())
           else ...[
@@ -140,7 +145,7 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
                     ),
                 ],
               ),
-              SizedBox(height: 16),
+              OchatGap.h4,
             ],
             OchatSectionHeader(
               icon: Icons.assignment_turned_in_outlined,
@@ -168,7 +173,7 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
               ],
             ),
             if ((summary?.recentMessages.isNotEmpty ?? false)) ...[
-              SizedBox(height: 16),
+              OchatGap.h4,
               OchatSectionHeader(
                 icon: Icons.forum_outlined,
                 title: '최근 대화',
@@ -211,10 +216,10 @@ class _QuickCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: context.colors.surface,
-    borderRadius: BorderRadius.all(OchatRadius.control),
+    borderRadius: OchatCorners.control,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.all(OchatRadius.control),
+      borderRadius: OchatCorners.control,
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: 13),
         child: Column(

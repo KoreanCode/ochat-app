@@ -73,19 +73,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             obscureText: true,
             decoration: InputDecoration(labelText: '현재 비밀번호'),
           ),
-          SizedBox(height: 12),
+          OchatGap.h3,
           TextField(
             controller: next,
             obscureText: true,
             decoration: InputDecoration(labelText: '새 비밀번호 (8자 이상, 영문과 숫자 포함)'),
           ),
-          SizedBox(height: 12),
+          OchatGap.h3,
           TextField(
             controller: confirm,
             obscureText: true,
             decoration: InputDecoration(labelText: '새 비밀번호 확인'),
           ),
-          SizedBox(height: 20),
+          OchatGap.h5,
           FilledButton(
             onPressed: () async {
               final error = await _model.changePassword(
@@ -188,7 +188,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         Divider(height: 1),
         Expanded(
           child: SingleChildScrollView(
-            padding: EdgeInsets.all(20),
+            padding: EdgeInsets.all(OchatSpace.x5),
             child: switch (_tab) {
               _SettingsTab.profile => _profile(user),
               _SettingsTab.notifications => _notifications(),
@@ -209,7 +209,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       OchatPageHeading(title: '프로필', description: '모바일에서 보이는 이름과 사진을 관리합니다.'),
-      SizedBox(height: 24),
+      OchatGap.h6,
       Center(
         child: InkWell(
           onTap: _state.saving ? null : _pickAvatar,
@@ -253,7 +253,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         maxLength: 64,
         decoration: InputDecoration(labelText: '표시 이름'),
       ),
-      SizedBox(height: 12),
+      OchatGap.h3,
       FilledButton(
         onPressed: _state.saving
             ? null
@@ -274,12 +274,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         trailing: Icon(Icons.notifications_active_outlined),
         onTap: _model.registerPush,
       ),
-      SizedBox(height: 4),
+      OchatGap.h1,
       Text(
         '수신할 알림 종류를 이 기기에서 관리합니다.',
         style: TextStyle(color: context.colors.tertiaryText),
       ),
-      SizedBox(height: 16),
+      OchatGap.h4,
       _flagRow('앱 알림', '기기 알림 권한이 허용되어야 표시됩니다.', NotificationFlag.enabled),
       _flagRow('알림 소리', '앱이 열려 있을 때 수신음을 재생합니다.', NotificationFlag.sound),
       _flagRow('멘션', '@멘션 알림을 받습니다.', NotificationFlag.mentions),
@@ -364,12 +364,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           },
         ),
       ),
-      SizedBox(height: 4),
+      OchatGap.h1,
       Text(
         '채팅과 목록의 표시 방식을 관리합니다.',
         style: TextStyle(color: context.colors.tertiaryText),
       ),
-      SizedBox(height: 16),
+      OchatGap.h4,
       OchatSwitchTile(
         title: '간결 모드',
         subtitle: '메시지와 목록의 간격을 줄입니다.',
@@ -383,7 +383,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       OchatPageHeading(title: '보안', description: '비밀번호와 로그인 상태를 관리합니다.'),
-      SizedBox(height: 20),
+      OchatGap.h5,
       OutlinedButton.icon(
         onPressed: _changePassword,
         icon: Icon(Icons.key_outlined),
@@ -405,14 +405,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         title: '서버 접속',
         description: '현재 O\'chat 서버 주소를 변경할 수 있습니다. 변경 후 다시 로그인해야 합니다.',
       ),
-      SizedBox(height: 20),
+      OchatGap.h5,
       Text('현재 서버', style: TextStyle(color: context.colors.secondaryText)),
       SizedBox(height: 6),
       SelectableText(
         widget.session.serverUrl ?? '(미설정)',
         style: TextStyle(color: context.colors.tertiaryText),
       ),
-      SizedBox(height: 20),
+      OchatGap.h5,
       TextField(
         controller: _server,
         keyboardType: TextInputType.url,
@@ -421,7 +421,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           hintText: 'https://host.example.com',
         ),
       ),
-      SizedBox(height: 12),
+      OchatGap.h3,
       FilledButton(
         onPressed: _state.saving ? null : () => _model.saveServer(_server.text),
         child: Text('서버 주소 저장'),
