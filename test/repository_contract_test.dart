@@ -3,8 +3,11 @@ import 'package:ochat_app/core/api/ochat_api.dart';
 import 'package:ochat_app/core/data/user_repository.dart';
 import 'package:ochat_app/core/session/ochat_session.dart';
 import 'package:ochat_app/core/session/session_api.dart';
+import 'package:ochat_app/core/models/ochat_models.dart';
 import 'package:ochat_app/features/chat/data/channel_repository.dart';
+import 'package:ochat_app/features/chat/data/message_repository.dart';
 import 'package:ochat_app/features/files/data/share_repository.dart';
+import 'support/fake_chat_api.dart';
 
 typedef Call = ({String path, String method, Map<String, dynamic>? body});
 
@@ -112,5 +115,21 @@ void main() {
     });
     final people = await UserRepository(apiFor(api)).people();
     expect(people.map((u) => u.username), ['kim']);
+  });
+
+  test('chat repositories forward to the session api', () async {
+    final api = FakeChatApi()
+      ..channelList = const [OchatChannel(id: 'a', name: 'a')]
+      ..unread = {'a': 2};
+    final session = OchatSession(api: api)..serverUrl = 'https://test.invalid';
+    final channels = ChannelRepository(SessionApi(session));
+    final messages = MessageRepository(SessionApi(session));
+    expect((await channels.channels()).single.id, 'a');
+    expect(await channels.unreadCounts(), {'a': 2});
+    await channels.reorder(['b', 'a']);
+    expect(api.orders.single, ['b', 'a']);
+    await messages.markRead('a', 'm1');
+    expect(api.reads, ['m1']);
+    session.dispose();
   });
 }

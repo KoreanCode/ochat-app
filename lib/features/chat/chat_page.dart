@@ -1,25 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/attachment_view.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/ochat_ui.dart';
 import '../../core/session/ochat_session.dart';
-import 'chat_controller.dart';
+import 'presentation/channel_directory_view_model.dart';
+import 'presentation/chat_view_model.dart';
 import 'widgets/chat_message_list.dart';
 import 'widgets/chat_date_divider.dart';
 import 'widgets/mention_input_controller.dart';
 import 'widgets/message_bubble.dart';
 export 'widgets/channel_drawer.dart';
 
-class ChatPage extends StatefulWidget {
-  const ChatPage({super.key, required this.controller, required this.session});
-  final ChatController controller;
+class ChatPage extends ConsumerStatefulWidget {
+  const ChatPage({super.key, required this.session});
   final OchatSession session;
   @override
-  State<ChatPage> createState() => _ChatPageState();
+  ConsumerState<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends ConsumerState<ChatPage> {
+  // dispose에서는 ref를 쓸 수 없으므로 initState에서 잡아 둔다.
+  late final ChatViewModel _model;
   final _input = MentionInputController();
   late final _mentionDeletion = MentionDeletionFormatter(
     () => _input.usernames,
@@ -47,6 +50,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
+    _model = ref.read(chatViewModelProvider(widget.session).notifier);
     _input.addListener(_inputChanged);
   }
 
@@ -56,13 +60,13 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
-    widget.controller.setViewportAtLatest(false);
+    _model.setViewportAtLatest(false);
     _input.dispose();
     super.dispose();
   }
 
   void _send() {
-    if (widget.controller.send(_input.text)) _input.clear();
+    if (_model.send(_input.text)) _input.clear();
   }
 
   Future<void> _messageActions(OchatMessage message) async {
@@ -95,7 +99,7 @@ class _ChatPageState extends State<ChatPage> {
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
             if (message.authorUsername == widget.session.user?.username ||
-                widget.controller.canCreateChannels)
+                _model.canCreateChannels)
               ListTile(
                 title: Text('메시지 삭제'),
                 onTap: () => Navigator.pop(context, 'delete'),
@@ -107,12 +111,12 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted) return;
     try {
       if (action == 'retry') {
-        if (!widget.controller.retryMessage(message)) {
+        if (!_model.retryMessage(message)) {
           showFailure(context, '서버 연결 후 다시 시도해주세요.');
         }
         return;
       }
-      if (action == 'reply') widget.controller.replyTo(message);
+      if (action == 'reply') _model.replyTo(message);
       if (action == 'copy') {
         await Clipboard.setData(ClipboardData(text: message.content));
         return;
@@ -124,12 +128,12 @@ class _ChatPageState extends State<ChatPage> {
           initial: message.content,
           multiline: true,
         );
-        if (text != null) await widget.controller.editMessage(message, text);
+        if (text != null) await _model.editMessage(message, text);
       }
       if (mounted &&
           action == 'delete' &&
           await confirmAction(context, '메시지를 삭제할까요?')) {
-        await widget.controller.deleteMessage(message);
+        await _model.deleteMessage(message);
       }
     } catch (e) {
       if (mounted) showFailure(context, e);
@@ -137,298 +141,288 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.controller,
-    builder: (context, _) {
-      final controller = widget.controller;
-      _input.usernames = controller.mentionUsers
-          .map((user) => user.username)
-          .toSet();
-      final channel = controller.selectedChannel;
-      return Column(
-        children: [
-          Expanded(
-            child:
-                controller.preparingEntry ||
-                    (controller.loadingMessages && controller.messages.isEmpty)
-                ? const OchatLoading()
-                : controller.messages.isEmpty
-                ? const _EmptyChat()
-                : ChatMessageList(
-                    key: ValueKey('${channel?.id}:${controller.entryRevision}'),
-                    messageIds: controller.messages.map((m) => m.id).toList(),
-                    unreadMessageId:
-                        controller.entryTargetMessageId ??
-                        controller.entryUnreadMessageId,
-                    followLatest: controller.messages.last.isPending,
-                    hasOlder: controller.hasOlder,
-                    loadingOlder: controller.loadingOlder,
-                    onLoadOlder: controller.loadOlder,
-                    onAtLatestChanged: (value) =>
-                        controller.setViewportAtLatest(
-                          value &&
-                              (ModalRoute.of(context)?.isCurrent ?? false) &&
-                              !Scaffold.of(context).isDrawerOpen,
-                        ),
-                    itemBuilder: (context, index) {
-                      final message = controller.messages[index];
-                      final previous = index > 0
-                          ? controller.messages[index - 1]
-                          : null;
-                      final next = index + 1 < controller.messages.length
-                          ? controller.messages[index + 1]
-                          : null;
-                      final showTimestamp =
-                          next == null ||
-                          next.authorUsername != message.authorUsername ||
-                          !_isSameMinute(message.createdAt, next.createdAt);
-                      final showIdentity =
-                          previous == null ||
-                          previous.authorUsername != message.authorUsername ||
-                          !_isSameMinute(previous.createdAt, message.createdAt);
-                      final showDate = startsNewChatDay(
-                        message.createdAt,
-                        previous?.createdAt,
-                      );
-                      var swipeOffset = 0.0;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (showDate)
-                            ChatDateDivider(date: message.createdAt),
-                          GestureDetector(
-                            onHorizontalDragStart: (_) => swipeOffset = 0,
-                            onHorizontalDragUpdate: (details) =>
-                                swipeOffset += details.delta.dx,
-                            onHorizontalDragEnd: (_) {
-                              if (swipeOffset < -64 &&
-                                  !message.isDeleted &&
-                                  !message.isPending) {
-                                controller.replyTo(message);
-                              }
-                            },
-                            onLongPress: () => _messageActions(message),
-                            child: MessageBubble(
-                              mentionUsers: controller.mentionUsers,
-                              onRetry: () => controller.retryMessage(message),
-                              reply: controller.messages
-                                  .where((m) => m.id == message.parentMessageId)
-                                  .firstOrNull,
-                              onOpenReply: message.parentMessageId == null
-                                  ? null
-                                  : () async {
-                                      try {
-                                        await controller.openMessageContext(
-                                          OchatMessage(
-                                            id: message.parentMessageId!,
-                                            channelId: message.channelId,
-                                            authorUsername: '',
-                                            authorDisplayName: '',
-                                            content: '',
-                                            createdAt: message.createdAt,
-                                          ),
-                                        );
-                                      } catch (e) {
-                                        if (context.mounted) {
-                                          showFailure(context, e);
-                                        }
-                                      }
-                                    },
-                              message: message,
-                              isMine:
-                                  message.authorUsername ==
-                                  widget.session.user?.username,
-                              currentUser: widget.session.user,
-                              compact: widget.session.compact,
-                              showTimestamp: showTimestamp,
-                              showIdentity: showIdentity,
-                              session: widget.session,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+  Widget build(BuildContext context) {
+    final state = ref.watch(chatViewModelProvider(widget.session));
+    final mentionUsers = ref
+        .watch(channelDirectoryProvider(widget.session).select((s) => s.users))
+        .values
+        .toList();
+    _input.usernames = mentionUsers.map((user) => user.username).toSet();
+    final channel = state.selectedChannel;
+    return Column(
+      children: [
+        Expanded(
+          child:
+              state.preparingEntry ||
+                  (state.loadingMessages && state.messages.isEmpty)
+              ? const OchatLoading()
+              : state.messages.isEmpty
+              ? const _EmptyChat()
+              : ChatMessageList(
+                  key: ValueKey('${channel?.id}:${state.entryRevision}'),
+                  messageIds: state.messages.map((m) => m.id).toList(),
+                  unreadMessageId:
+                      state.entryTargetMessageId ?? state.entryUnreadMessageId,
+                  followLatest: state.messages.last.isPending,
+                  hasOlder: state.hasOlder,
+                  loadingOlder: state.loadingOlder,
+                  onLoadOlder: _model.loadOlder,
+                  onAtLatestChanged: (value) => _model.setViewportAtLatest(
+                    value &&
+                        (ModalRoute.of(context)?.isCurrent ?? false) &&
+                        !Scaffold.of(context).isDrawerOpen,
                   ),
+                  itemBuilder: (context, index) {
+                    final message = state.messages[index];
+                    final previous = index > 0
+                        ? state.messages[index - 1]
+                        : null;
+                    final next = index + 1 < state.messages.length
+                        ? state.messages[index + 1]
+                        : null;
+                    final showTimestamp =
+                        next == null ||
+                        next.authorUsername != message.authorUsername ||
+                        !_isSameMinute(message.createdAt, next.createdAt);
+                    final showIdentity =
+                        previous == null ||
+                        previous.authorUsername != message.authorUsername ||
+                        !_isSameMinute(previous.createdAt, message.createdAt);
+                    final showDate = startsNewChatDay(
+                      message.createdAt,
+                      previous?.createdAt,
+                    );
+                    var swipeOffset = 0.0;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (showDate) ChatDateDivider(date: message.createdAt),
+                        GestureDetector(
+                          onHorizontalDragStart: (_) => swipeOffset = 0,
+                          onHorizontalDragUpdate: (details) =>
+                              swipeOffset += details.delta.dx,
+                          onHorizontalDragEnd: (_) {
+                            if (swipeOffset < -64 &&
+                                !message.isDeleted &&
+                                !message.isPending) {
+                              _model.replyTo(message);
+                            }
+                          },
+                          onLongPress: () => _messageActions(message),
+                          child: MessageBubble(
+                            mentionUsers: mentionUsers,
+                            onRetry: () => _model.retryMessage(message),
+                            reply: state.messages
+                                .where((m) => m.id == message.parentMessageId)
+                                .firstOrNull,
+                            onOpenReply: message.parentMessageId == null
+                                ? null
+                                : () async {
+                                    try {
+                                      await _model.openMessageContext(
+                                        OchatMessage(
+                                          id: message.parentMessageId!,
+                                          channelId: message.channelId,
+                                          authorUsername: '',
+                                          authorDisplayName: '',
+                                          content: '',
+                                          createdAt: message.createdAt,
+                                        ),
+                                      );
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        showFailure(context, e);
+                                      }
+                                    }
+                                  },
+                            message: message,
+                            isMine:
+                                message.authorUsername ==
+                                widget.session.user?.username,
+                            currentUser: widget.session.user,
+                            compact: widget.session.compact,
+                            showTimestamp: showTimestamp,
+                            showIdentity: showIdentity,
+                            session: widget.session,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        ),
+        if (state.error != null)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              state.error!,
+              style: TextStyle(color: context.colors.danger),
+            ),
           ),
-          if (controller.error != null)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                controller.error!,
-                style: TextStyle(color: context.colors.danger),
-              ),
+        if (state.replyingTo != null)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.reply, size: 18),
+            title: Text('${state.replyingTo!.authorDisplayName}에게 답장'),
+            subtitle: Text(
+              state.replyingTo!.content,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-          if (controller.replyingTo != null)
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.reply, size: 18),
-              title: Text('${controller.replyingTo!.authorDisplayName}에게 답장'),
-              subtitle: Text(
-                controller.replyingTo!.content,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                tooltip: '답장 취소',
-                onPressed: () => controller.replyTo(null),
-                icon: const Icon(Icons.close),
-              ),
+            trailing: IconButton(
+              tooltip: '답장 취소',
+              onPressed: () => _model.replyTo(null),
+              icon: const Icon(Icons.close),
             ),
-          if (controller.aiBusy)
-            Padding(
-              padding: EdgeInsets.all(8),
-              child: Text('AI 비서가 응답하고 있습니다…', style: OchatText.caption),
+          ),
+        if (state.aiBusy)
+          Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('AI 비서가 응답하고 있습니다…', style: OchatText.caption),
+          ),
+        if (_mention != null)
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: OchatSpace.x3),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: context.colors.onStrong,
+              borderRadius: BorderRadius.all(OchatRadius.control),
             ),
-          if (_mention != null)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: OchatSpace.x3),
-              clipBehavior: Clip.antiAlias,
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              children: [
+                for (final user
+                    in mentionUsers
+                        .where(
+                          (u) => '${u.username} ${u.displayName}'
+                              .toLowerCase()
+                              .contains(_mention!.group(1)!.toLowerCase()),
+                        )
+                        .take(5))
+                  Semantics(
+                    button: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _insertMention(user),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 32),
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          user.displayName,
+                          style: const TextStyle(
+                            color: OchatColor.onPrimary,
+                            fontSize: 14,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (state.uploadingAttachments) const LinearProgressIndicator(),
+        if (state.draftAttachments.isNotEmpty)
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                for (final file in state.draftAttachments)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InputChip(
+                      avatar: const Icon(Icons.attach_file, size: 16),
+                      label: Text(file.filename),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => AttachmentView(
+                            attachment: file,
+                            session: widget.session,
+                          ),
+                        ),
+                      ),
+                      onDeleted: () => _model.removeDraftAttachment(file),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        SafeArea(
+          key: const ValueKey('chat-composer'),
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 16),
+            child: Container(
+              constraints: BoxConstraints(minHeight: 46),
+              padding: EdgeInsets.symmetric(horizontal: 6),
               decoration: BoxDecoration(
-                color: context.colors.onStrong,
-                borderRadius: BorderRadius.all(OchatRadius.control),
+                color: context.colors.input,
+                border: Border.all(color: context.colors.border),
+                borderRadius: BorderRadius.circular(10),
               ),
-              constraints: const BoxConstraints(maxHeight: 160),
-              child: ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  for (final user
-                      in controller.mentionUsers
-                          .where(
-                            (u) => '${u.username} ${u.displayName}'
-                                .toLowerCase()
-                                .contains(_mention!.group(1)!.toLowerCase()),
-                          )
-                          .take(5))
-                    Semantics(
-                      button: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _insertMention(user),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 32),
-                          alignment: Alignment.centerLeft,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            user.displayName,
-                            style: const TextStyle(
-                              color: OchatColor.onPrimary,
-                              fontSize: 14,
-                              height: 1.3,
-                            ),
-                          ),
-                        ),
+                  IconButton(
+                    onPressed: channel == null ? null : _model.attachFiles,
+                    tooltip: '파일 첨부',
+                    icon: Icon(Icons.add, size: 20),
+                    constraints: BoxConstraints.tightFor(width: 36, height: 44),
+                    padding: EdgeInsets.zero,
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      inputFormatters: [_mentionDeletion],
+                      minLines: 1,
+                      maxLines: 5,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      textAlignVertical: TextAlignVertical.center,
+                      style: TextStyle(fontSize: 14, height: 1.5),
+                      decoration: InputDecoration(
+                        hintText: '메시지를 입력하세요',
+                        isDense: true,
+                        filled: false,
+                        contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
                     ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: SizedBox.square(
+                      dimension: 32,
+                      child: IconButton.filled(
+                        onPressed: channel == null || state.uploadingAttachments
+                            ? null
+                            : _send,
+                        tooltip: '메시지 보내기',
+                        padding: EdgeInsets.zero,
+                        iconSize: 18,
+                        icon: Icon(Icons.arrow_upward),
+                      ),
+                    ),
+                  ),
                 ],
-              ),
-            ),
-          if (controller.uploadingAttachments) const LinearProgressIndicator(),
-          if (controller.draftAttachments.isNotEmpty)
-            SizedBox(
-              height: 52,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  for (final file in controller.draftAttachments)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: InputChip(
-                        avatar: const Icon(Icons.attach_file, size: 16),
-                        label: Text(file.filename),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => AttachmentView(
-                              attachment: file,
-                              session: widget.session,
-                            ),
-                          ),
-                        ),
-                        onDeleted: () => controller.removeDraftAttachment(file),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          SafeArea(
-            key: const ValueKey('chat-composer'),
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(12, 4, 12, 16),
-              child: Container(
-                constraints: BoxConstraints(minHeight: 46),
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(
-                  color: context.colors.input,
-                  border: Border.all(color: context.colors.border),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      onPressed: channel == null
-                          ? null
-                          : controller.attachFiles,
-                      tooltip: '파일 첨부',
-                      icon: Icon(Icons.add, size: 20),
-                      constraints: BoxConstraints.tightFor(
-                        width: 36,
-                        height: 44,
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _input,
-                        inputFormatters: [_mentionDeletion],
-                        minLines: 1,
-                        maxLines: 5,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        textAlignVertical: TextAlignVertical.center,
-                        style: TextStyle(fontSize: 14, height: 1.5),
-                        decoration: InputDecoration(
-                          hintText: '메시지를 입력하세요',
-                          isDense: true,
-                          filled: false,
-                          contentPadding: EdgeInsets.symmetric(vertical: 12),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: 6),
-                      child: SizedBox.square(
-                        dimension: 32,
-                        child: IconButton.filled(
-                          onPressed:
-                              channel == null || controller.uploadingAttachments
-                              ? null
-                              : _send,
-                          tooltip: '메시지 보내기',
-                          padding: EdgeInsets.zero,
-                          iconSize: 18,
-                          icon: Icon(Icons.arrow_upward),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ),
-        ],
-      );
-    },
-  );
+        ),
+      ],
+    );
+  }
 }
 
 class _EmptyChat extends StatelessWidget {

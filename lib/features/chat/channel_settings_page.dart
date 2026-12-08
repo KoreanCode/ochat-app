@@ -1,32 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/ochat_models.dart';
+import '../../core/session/ochat_session.dart';
 import '../../core/widgets/action_dialogs.dart';
 import '../../core/widgets/error_listener.dart';
 import '../../core/widgets/option_sheet.dart';
-import 'chat_controller.dart';
+import 'presentation/channel_directory_view_model.dart';
 import 'presentation/channel_settings_view_model.dart';
+import 'presentation/chat_view_model.dart';
 
 class ChannelSettingsPage extends ConsumerWidget {
   const ChannelSettingsPage({
     super.key,
-    required this.chat,
+    required this.session,
     required this.channel,
   });
-  final ChatController chat;
+  final OchatSession session;
   final OchatChannel channel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = channelSettingsViewModelProvider((
-      session: chat.session,
+      session: session,
       channelId: channel.id,
       isPrivate: channel.isPrivate,
     ));
     final state = ref.watch(provider);
     final model = ref.read(provider.notifier);
     listenForError(context, ref, provider, (s) => s.error, model.clearError);
-    final me = chat.session.user?.username;
+    // await 뒤에도 쓰도록 명령 대상은 미리 잡아 둔다.
+    final chat = ref.read(chatViewModelProvider(session).notifier);
+    final me = session.user?.username;
     final owner = model.isOwner;
     final busy = state.busy;
 
@@ -44,10 +48,12 @@ class ChannelSettingsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         // 이름이나 별칭을 바꾸면 채널 목록이 갱신되므로 제목도 따라가게 한다.
-        title: ListenableBuilder(
-          listenable: chat,
-          builder: (context, _) => Text(
-            chat.channels
+        title: Consumer(
+          builder: (context, ref, _) => Text(
+            ref
+                .watch(
+                  channelDirectoryProvider(session).select((s) => s.channels),
+                )
                 .firstWhere((c) => c.id == channel.id, orElse: () => channel)
                 .label,
           ),

@@ -1,6 +1,15 @@
 import '../../../core/models/json_helpers.dart';
 import '../../../core/models/ochat_models.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/session/ochat_session.dart';
 import '../../../core/session/session_api.dart';
+import '../../../core/session/session_providers.dart';
+
+final messageRepositoryProvider = Provider.autoDispose
+    .family<MessageRepository, OchatSession>((ref, session) {
+      ref.watch(sessionIdentityProvider(session));
+      return MessageRepository(SessionApi(session));
+    });
 
 typedef MessagePage = ({List<OchatMessage> messages, bool hasMore});
 
@@ -43,8 +52,15 @@ class MessageRepository {
       _api.patch('/api/messages/${seg(messageId)}', {'content': content});
   Future<void> delete(String messageId) =>
       _api.delete('/api/messages/${seg(messageId)}');
-  Future<void> reorderChannels(List<String> orderedIds) =>
-      _api.put('/api/channels/order', {'orderedIds': orderedIds});
+
+  Future<void> markRead(String channelId, String lastMessageId) => _api
+      .session
+      .api
+      .markChannelRead(_api.session.serverUrl ?? '', channelId, lastMessageId);
+
+  Future<List<OchatAttachment>> upload(
+    List<({String filename, String mimeType, String base64})> files,
+  ) => _api.session.api.uploadFiles(_api.session.serverUrl ?? '', files);
 
   Future<MessagePage> _page(
     String channelId,

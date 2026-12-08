@@ -3,11 +3,27 @@ import '../../../core/models/ochat_models.dart';
 import '../../../core/session/session_api.dart';
 import '../domain/channel_models.dart';
 
-/// 채널 설정(멤버, 별칭, 이름, 알림 끄기)과 메시지 검색.
+/// 채널과 DM 목록, 안 읽은 수, 접속자, 사용자 목록, 채널 생성과 순서, 채널 설정, 메시지 검색.
 class ChannelRepository {
   const ChannelRepository(this._api);
   final SessionApi _api;
   String _base(String channelId) => '/api/channels/${seg(channelId)}';
+  String get _url => _api.session.serverUrl ?? '';
+
+  Future<List<OchatChannel>> channels() => _api.session.api.channels(_url);
+  Future<List<OchatDmChannel>> directChannels() =>
+      _api.session.api.directChannels(_url);
+  Future<Map<String, int>> unreadCounts() =>
+      _api.session.api.unreadChannelCounts(_url);
+  Future<Set<String>> onlineUsernames() =>
+      _api.session.api.onlineUsernames(_url);
+  Future<List<OchatUser>> users() => _api.session.api.users(_url);
+  Future<OchatChannel> create(String name, {required bool isPrivate}) =>
+      _api.session.api.createChannel(_url, name, isPrivate: isPrivate);
+  Future<String> openDirect(String username) =>
+      _api.session.api.openDirectMessage(_url, username);
+  Future<void> reorder(List<String> orderedIds) =>
+      _api.put('/api/channels/order', {'orderedIds': orderedIds});
 
   Future<List<ChannelMember>> members(String channelId) async => jsonList(
     (await _api.get('${_base(channelId)}/members'))['members'],

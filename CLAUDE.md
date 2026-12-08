@@ -58,9 +58,9 @@ docs/                        설계와 진행 기록
 
 목표는 `View → ViewModel(Riverpod) → Repository → OchatApi → Dio`이다. 상세는 `docs/FLUTTER_ARCHITECTURE_PLAN.md`에 있다.
 
-- **적용 완료**: 할 일, 알림과 출결, 관리자와 서버 상태, 채널 설정, 검색, 공유, 파일함, 일정, 설정, 홈 대시보드. 새 기능은 `features/activity`의 `domain`, `data`, `presentation` 구성을 본보기로 삼고, ViewModel은 `SessionGuard`(`core/presentation/session_guard.dart`)를 쓴다.
+- **적용 완료**: 할 일, 알림과 출결, 관리자와 서버 상태, 채널 설정, 검색, 공유, 파일함, 일정, 설정, 홈 대시보드, 채팅. 새 기능은 `features/activity`의 `domain`, `data`, `presentation` 구성을 본보기로 삼고, ViewModel은 `SessionGuard`(`core/presentation/session_guard.dart`)를 쓴다.
 - **위젯에 남기는 상태**: 입력 중인 글자(`TextEditingController`), 고른 탭, 홈 셸의 화면 전환처럼 그 화면 안에서만 쓰는 UI 상태.
-- **채팅**: `ChatController`(ChangeNotifier)가 보고 있는 채널의 메시지, 읽음, 전송을 소유하고 채널과 사용자 목록은 `ChannelDirectory`가 소유한다. 소켓 이벤트 해석은 `data/chat_socket.dart`, 서버 조회는 `data/message_repository.dart`, 메시지 병합과 전송 제한 시간은 `domain/`에 있다. Riverpod으로 옮기는 일은 남아 있다.
+- **채팅**: `ChatViewModel`이 보고 있는 채널의 메시지, 읽음, 전송을, `ChannelDirectoryViewModel`이 채널과 사용자 목록을 소유한다. 소켓은 `ChatViewModel`이 `chatSocketFactoryProvider`로 만든다. 두 Provider는 `HomeShell`의 구독으로 로그인 동안 유지된다. 소켓 이벤트 해석은 `data/chat_socket.dart`, 서버 조회는 `data/message_repository.dart`, 메시지 병합과 전송 제한 시간은 `domain/`에 있다.
 - **파일 본문**: `OchatApi.download`로 받는다(같은 서버에만 쿠키를 붙인다).
 
 코드를 고칠 때의 규칙:
@@ -83,7 +83,7 @@ docs/                        설계와 진행 기록
 
 ## 세션과 비동기 규칙
 
-- `OchatSession.revision`과 `ChatController.entryRevision`은 늦게 도착한 응답을 버리기 위한 값이다. `await` 뒤에는 revision과 선택된 채널이 그대로인지 확인한 다음 상태를 바꾼다.
+- `OchatSession.revision`과 `ChatState.entryRevision`은 늦게 도착한 응답을 버리기 위한 값이다. `await` 뒤에는 revision과 선택된 채널이 그대로인지 확인한 다음 상태를 바꾼다.
 - 로그아웃과 서버 변경 때는 진행 중 요청을 취소하고 쿠키, 푸시 토큰을 정리한다.
 - 읽음 처리는 최신 메시지가 실제로 보이고 앱이 활성 상태일 때만 한다.
 

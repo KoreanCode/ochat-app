@@ -1,5 +1,14 @@
 # Flutter 아키텍처 적용 진행 기록
 
+## 2026-12-08 채팅 Riverpod 전환
+
+- `ChatController`(ChangeNotifier)와 `ChannelDirectory`를 지우고 세션별 Notifier인 `ChatViewModel`, `ChannelDirectoryViewModel`로 교체. 보고 있는 채널의 메시지, 읽음, 전송은 `ChatViewModel`이, 채널, DM, 안 읽은 수, 접속자, 사용자 목록은 `ChannelDirectoryViewModel`이 소유.
+- 소켓은 `ChatViewModel`이 `chatSocketFactoryProvider`로 만들고 Provider가 폐기될 때 정리. `HomeShell`이 일정 알림을 구독해 로그인 동안 두 Provider를 유지.
+- 화면은 필요한 값만 구독. 홈 셸은 선택 채널과 안 읽은 합계, 채팅방은 채팅 상태 전체와 사용자 목록, 채널 목록은 목록 상태 전체와 선택 채널, 로딩 여부, 홈 대시보드는 목록 상태 전체, 일정 편집기와 채널 설정은 채널 목록만 본다. 검색 화면은 구독하지 않고 누를 때 읽는다.
+- 사용자에게 보이는 동작은 그대로 유지. 옛 `ChatController` 테스트 13개는 `chat_view_model_test.dart`, `channel_directory_view_model_test.dart`로 옮겨져 있어 삭제. 채팅 위젯 테스트는 가짜 서버와 가짜 소켓(`ChatHarness`)으로 전환.
+- 검증: `dart format` 변경 없음, `flutter analyze` 문제 없음, 전체 133개 테스트 통과. 임시 QA 서버와 두 계정으로 하는 기기 확인은 미실행.
+- 남은 일: `OchatSession`(ChangeNotifier)을 Riverpod으로 전환, 소켓을 세션 단위 서비스로 분리. 홈 셸이 떠 있는 채로 세션(서버 주소, 사용자, revision)이 바뀌면 `ChatViewModel`이 다시 build되며 소켓과 타이머를 정리하지만 `start()`를 다시 부르는 곳이 없음. 지금은 세션이 바뀔 때마다 홈 셸이 내려가 문제가 없지만, `OchatSession` 전환이나 소켓의 세션 서비스 분리 때 함께 처리 필요.
+
 ## 2026-10-11 채팅 목록 화면 전환
 
 - 하단 채팅 탭과 채팅방 헤더 뒤로가기는 사이드바 대신 전체 너비 채팅 목록 표시. 목록에서는 하단 내비게이션 노출, 방에서는 숨김 유지.

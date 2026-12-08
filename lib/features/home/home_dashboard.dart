@@ -3,20 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ochat_ui.dart';
 import '../../core/session/ochat_session.dart';
-import '../chat/chat_controller.dart';
+import '../chat/presentation/channel_directory_view_model.dart';
 import 'presentation/home_dashboard_view_model.dart';
 
 class HomeDashboard extends ConsumerStatefulWidget {
   const HomeDashboard({
     super.key,
     required this.session,
-    required this.chat,
     required this.onOpenChannel,
     required this.onOpenTodo,
     required this.onOpenSchedule,
   });
   final OchatSession session;
-  final ChatController chat;
   final Future<void> Function(String channelId) onOpenChannel;
   final VoidCallback onOpenTodo;
   final VoidCallback onOpenSchedule;
@@ -35,11 +33,11 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
   String _timeLabel(DateTime value) =>
       '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
-  String _roomName(String channelId) {
-    for (final channel in widget.chat.channels) {
+  String _roomName(ChannelDirectoryState directory, String channelId) {
+    for (final channel in directory.channels) {
       if (channel.id == channelId) return '# ${channel.label}';
     }
-    for (final channel in widget.chat.directChannels) {
+    for (final channel in directory.directChannels) {
       if (channel.id == channelId) return channel.otherDisplayName;
     }
     return '새 대화';
@@ -51,12 +49,10 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
     final state = ref.watch(provider);
     final load = ref.read(provider.notifier).load;
     final summary = state.summary;
-    final unreadTotal = widget.chat.unreadChannelCounts.values.fold<int>(
-      0,
-      (a, b) => a + b,
-    );
+    final directory = ref.watch(channelDirectoryProvider(widget.session));
+    final unreadTotal = directory.unreadTotal;
     final unreadRooms =
-        widget.chat.unreadChannelCounts.entries
+        directory.unreadCounts.entries
             .where((entry) => entry.value > 0)
             .toList()
           ..sort((a, b) => b.value.compareTo(a.value));
@@ -137,7 +133,7 @@ class _HomeDashboardState extends ConsumerState<HomeDashboard> {
                   for (final room in unreadRooms.take(3))
                     _RowButton(
                       icon: Icons.tag,
-                      title: _roomName(room.key),
+                      title: _roomName(directory, room.key),
                       subtitle: '읽지 않은 메시지 ${room.value}개',
                       trailing: OchatCountBadge(count: room.value),
                       onTap: () => widget.onOpenChannel(room.key),

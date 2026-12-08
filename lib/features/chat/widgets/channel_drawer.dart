@@ -1,359 +1,364 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ochat_ui.dart';
-import '../chat_controller.dart';
+import '../../../core/session/ochat_session.dart';
+import '../presentation/channel_directory_view_model.dart';
+import '../presentation/chat_view_model.dart';
 
-class ChannelDrawer extends StatefulWidget {
+class ChannelDrawer extends ConsumerStatefulWidget {
   const ChannelDrawer({
     super.key,
-    required this.controller,
+    required this.session,
     required this.onClose,
     required this.onOpenSettings,
     required this.onOpenFiles,
     this.asPage = false,
   });
-  final ChatController controller;
+  final OchatSession session;
   final VoidCallback onClose;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenFiles;
   final bool asPage;
   @override
-  State<ChannelDrawer> createState() => _ChannelDrawerState();
+  ConsumerState<ChannelDrawer> createState() => _ChannelDrawerState();
 }
 
-class _ChannelDrawerState extends State<ChannelDrawer> {
+class _ChannelDrawerState extends ConsumerState<ChannelDrawer> {
   bool _channelsOpen = true;
   bool _dmsOpen = true;
+  ChatViewModel get _chat =>
+      ref.read(chatViewModelProvider(widget.session).notifier);
+
   @override
   Widget build(BuildContext context) {
-    final content = AnimatedBuilder(
-      animation: widget.controller,
-      builder: (context, _) => SafeArea(
-        child: Column(
-          children: [
-            if (!widget.asPage)
-              ListTile(
-                leading: SizedBox(
-                  width: 34,
-                  height: 34,
-                  child: Image.asset(
-                    'assets/images/ochat-logo.png',
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                title: Text(
-                  "O'chat",
-                  style: TextStyle(fontWeight: FontWeight.bold),
+    final directory = ref.watch(channelDirectoryProvider(widget.session));
+    final (selectedId, loadingChannels) = ref.watch(
+      chatViewModelProvider(
+        widget.session,
+      ).select((s) => (s.selectedChannel?.id, s.loadingChannels)),
+    );
+    final content = SafeArea(
+      child: Column(
+        children: [
+          if (!widget.asPage)
+            ListTile(
+              leading: SizedBox(
+                width: 34,
+                height: 34,
+                child: Image.asset(
+                  'assets/images/ochat-logo.png',
+                  fit: BoxFit.contain,
                 ),
               ),
-            if (!widget.asPage) Divider(),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Transform.translate(
-                    offset: Offset(-OchatSpace.x1, 0),
-                    child: IconButton(
-                      icon: Icon(
-                        _channelsOpen ? Icons.expand_more : Icons.chevron_right,
-                      ),
-                      tooltip: _channelsOpen ? '채널 목록 접기' : '채널 목록 펼치기',
-                      iconSize: 16,
-                      color: context.colors.tertiaryText,
-                      padding: EdgeInsets.zero,
-                      constraints: BoxConstraints.tightFor(
-                        width: 40,
-                        height: 40,
-                      ),
-                      onPressed: () =>
-                          setState(() => _channelsOpen = !_channelsOpen),
-                    ),
-                  ),
-                  Expanded(
-                    child: Transform.translate(
-                      offset: Offset(-OchatSpace.x2, 0),
-                      child: Text(
-                        '채널',
-                        style: TextStyle(color: context.colors.secondaryText),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '채널 순서 변경',
-                    icon: Icon(Icons.swap_vert),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (context) => Scaffold(
-                          appBar: AppBar(title: Text('채널 순서')),
-                          body: AnimatedBuilder(
-                            animation: widget.controller,
-                            builder: (context, _) => ReorderableListView(
-                              onReorderItem: (a, b) async {
-                                try {
-                                  await widget.controller.reorderChannels(a, b);
-                                } catch (e) {
-                                  if (context.mounted) showFailure(context, e);
-                                }
-                              },
-                              children: [
-                                for (final c in widget.controller.channels)
-                                  ListTile(
-                                    key: ValueKey(c.id),
-                                    title: Text(c.label),
-                                    trailing: Icon(Icons.drag_handle),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: context.colors.surfaceRaised,
-                      builder: (context) => SafeArea(
-                        top: false,
-                        child: _CreateChannelSheet(
-                          controller: widget.controller,
-                          onCreated: widget.onClose,
-                        ),
-                      ),
-                    ),
-                    icon: Icon(Icons.add),
-                    tooltip: '채널 추가',
-                    iconSize: 20,
-                    color: context.colors.secondaryText,
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints.tightFor(width: 40, height: 40),
-                  ),
-                ],
+              title: Text(
+                "O'chat",
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-            Expanded(
-              child: widget.controller.loadingChannels
-                  ? const OchatLoading()
-                  : ListView(
-                      children: [
-                        if (_channelsOpen)
-                          for (final channel in widget.controller.channels)
-                            ListTile(
-                              minTileHeight: 46,
-                              visualDensity: VisualDensity(vertical: -3),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: OchatSpace.x4,
-                              ),
-                              minLeadingWidth: 40,
-                              horizontalTitleGap: 0,
-                              leading: SizedBox(
-                                width: 40,
-                                child: Align(
-                                  alignment: Alignment.center,
-                                  child: Icon(Icons.tag, size: 18),
-                                ),
-                              ),
-                              title: Text(channel.label),
-                              trailing:
-                                  (widget.controller.unreadChannelCounts[channel
-                                              .id] ??
-                                          0) >
-                                      0
-                                  ? OchatCountBadge(
-                                      count: widget
-                                          .controller
-                                          .unreadChannelCounts[channel.id]!,
+          if (!widget.asPage) Divider(),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Transform.translate(
+                  offset: Offset(-OchatSpace.x1, 0),
+                  child: IconButton(
+                    icon: Icon(
+                      _channelsOpen ? Icons.expand_more : Icons.chevron_right,
+                    ),
+                    tooltip: _channelsOpen ? '채널 목록 접기' : '채널 목록 펼치기',
+                    iconSize: 16,
+                    color: context.colors.tertiaryText,
+                    padding: EdgeInsets.zero,
+                    constraints: BoxConstraints.tightFor(width: 40, height: 40),
+                    onPressed: () =>
+                        setState(() => _channelsOpen = !_channelsOpen),
+                  ),
+                ),
+                Expanded(
+                  child: Transform.translate(
+                    offset: Offset(-OchatSpace.x2, 0),
+                    child: Text(
+                      '채널',
+                      style: TextStyle(color: context.colors.secondaryText),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '채널 순서 변경',
+                  icon: Icon(Icons.swap_vert),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (context) => Scaffold(
+                        appBar: AppBar(title: Text('채널 순서')),
+                        body: Consumer(
+                          builder: (context, ref, _) => ReorderableListView(
+                            onReorderItem: (a, b) async {
+                              try {
+                                await ref
+                                    .read(
+                                      channelDirectoryProvider(
+                                        widget.session,
+                                      ).notifier,
                                     )
-                                  : null,
-                              selected:
-                                  channel.id ==
-                                  widget.controller.selectedChannel?.id,
-                              onTap: () async {
-                                widget.onClose();
-                                await widget.controller.selectChannel(channel);
-                              },
-                            ),
-                        Divider(),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: OchatSpace.x4,
-                          ),
-                          child: Row(
+                                    .reorder(a, b);
+                              } catch (e) {
+                                if (context.mounted) showFailure(context, e);
+                              }
+                            },
                             children: [
-                              Transform.translate(
-                                offset: Offset(-OchatSpace.x1, 0),
-                                child: IconButton(
-                                  icon: Icon(
-                                    _dmsOpen
-                                        ? Icons.expand_more
-                                        : Icons.chevron_right,
-                                  ),
-                                  tooltip: _dmsOpen ? 'DM 목록 접기' : 'DM 목록 펼치기',
-                                  iconSize: 16,
-                                  color: context.colors.tertiaryText,
-                                  padding: EdgeInsets.zero,
-                                  constraints: BoxConstraints.tightFor(
-                                    width: 40,
-                                    height: 40,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _dmsOpen = !_dmsOpen),
+                              for (final c in ref.watch(
+                                channelDirectoryProvider(
+                                  widget.session,
+                                ).select((s) => s.channels),
+                              ))
+                                ListTile(
+                                  key: ValueKey(c.id),
+                                  title: Text(c.label),
+                                  trailing: Icon(Icons.drag_handle),
                                 ),
-                              ),
-                              Expanded(
-                                child: Transform.translate(
-                                  offset: Offset(-OchatSpace.x2, 0),
-                                  child: Text(
-                                    '다이렉트 메시지',
-                                    style: TextStyle(
-                                      color: context.colors.secondaryText,
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
-                        if (_dmsOpen) ...[
-                          if (widget.controller.directChannels.isEmpty)
-                            Padding(
-                              padding: EdgeInsets.all(OchatSpace.x4),
-                              child: Text(
-                                '대화가 없습니다.',
-                                style: TextStyle(
-                                  color: context.colors.tertiaryText,
-                                ),
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: context.colors.surfaceRaised,
+                    builder: (context) => SafeArea(
+                      top: false,
+                      child: _CreateChannelSheet(
+                        session: widget.session,
+                        onCreated: widget.onClose,
+                      ),
+                    ),
+                  ),
+                  icon: Icon(Icons.add),
+                  tooltip: '채널 추가',
+                  iconSize: 20,
+                  color: context.colors.secondaryText,
+                  padding: EdgeInsets.zero,
+                  constraints: BoxConstraints.tightFor(width: 40, height: 40),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: loadingChannels
+                ? const OchatLoading()
+                : ListView(
+                    children: [
+                      if (_channelsOpen)
+                        for (final channel in directory.channels)
+                          ListTile(
+                            minTileHeight: 46,
+                            visualDensity: VisualDensity(vertical: -3),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: OchatSpace.x4,
+                            ),
+                            minLeadingWidth: 40,
+                            horizontalTitleGap: 0,
+                            leading: SizedBox(
+                              width: 40,
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: Icon(Icons.tag, size: 18),
                               ),
                             ),
-                          for (final channel
-                              in widget.controller.directChannels)
-                            ListTile(
-                              minTileHeight: 46,
-                              visualDensity: VisualDensity(vertical: -3),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: OchatSpace.x4,
+                            title: Text(channel.label),
+                            trailing:
+                                (directory.unreadCounts[channel.id] ?? 0) > 0
+                                ? OchatCountBadge(
+                                    count: directory.unreadCounts[channel.id]!,
+                                  )
+                                : null,
+                            selected: channel.id == selectedId,
+                            onTap: () async {
+                              final chat = _chat;
+                              widget.onClose();
+                              await chat.selectChannel(channel);
+                            },
+                          ),
+                      Divider(),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: OchatSpace.x4,
+                        ),
+                        child: Row(
+                          children: [
+                            Transform.translate(
+                              offset: Offset(-OchatSpace.x1, 0),
+                              child: IconButton(
+                                icon: Icon(
+                                  _dmsOpen
+                                      ? Icons.expand_more
+                                      : Icons.chevron_right,
+                                ),
+                                tooltip: _dmsOpen ? 'DM 목록 접기' : 'DM 목록 펼치기',
+                                iconSize: 16,
+                                color: context.colors.tertiaryText,
+                                padding: EdgeInsets.zero,
+                                constraints: BoxConstraints.tightFor(
+                                  width: 40,
+                                  height: 40,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _dmsOpen = !_dmsOpen),
                               ),
-                              minLeadingWidth: 40,
-                              horizontalTitleGap: 0,
-                              leading: SizedBox(
-                                width: 40,
-                                child: Align(
-                                  alignment: Alignment.center,
-                                  child: Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          widget.controller.onlineUsernames
-                                              .contains(channel.otherUsername)
-                                          ? context.colors.success
-                                          : context.colors.tertiaryText,
-                                      shape: BoxShape.circle,
-                                    ),
+                            ),
+                            Expanded(
+                              child: Transform.translate(
+                                offset: Offset(-OchatSpace.x2, 0),
+                                child: Text(
+                                  '다이렉트 메시지',
+                                  style: TextStyle(
+                                    color: context.colors.secondaryText,
                                   ),
                                 ),
                               ),
-                              title: Text(channel.otherDisplayName),
-                              selected:
-                                  channel.id ==
-                                  widget.controller.selectedChannel?.id,
-                              onTap: () async {
-                                widget.onClose();
-                                await widget.controller.selectDirectChannel(
-                                  channel,
-                                );
-                              },
                             ),
-                        ],
-                        Divider(),
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            OchatSpace.x4,
-                            OchatSpace.x3,
-                            OchatSpace.x4,
-                            OchatSpace.x1,
-                          ),
-                          child: Text(
-                            '메뉴',
-                            style: TextStyle(
-                              color: context.colors.tertiaryText,
-                            ),
-                          ),
+                          ],
                         ),
-                        ListTile(
-                          minTileHeight: 44,
-                          visualDensity: VisualDensity(vertical: -3),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: OchatSpace.x4,
-                          ),
-                          minLeadingWidth: 40,
-                          horizontalTitleGap: 0,
-                          leading: SizedBox(
-                            width: 40,
-                            child: Align(
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.folder_outlined,
-                                size: 18,
-                                color: context.colors.secondaryText,
+                      ),
+                      if (_dmsOpen) ...[
+                        if (directory.directChannels.isEmpty)
+                          Padding(
+                            padding: EdgeInsets.all(OchatSpace.x4),
+                            child: Text(
+                              '대화가 없습니다.',
+                              style: TextStyle(
+                                color: context.colors.tertiaryText,
                               ),
                             ),
                           ),
-                          title: Text('파일함'),
-                          onTap: () {
-                            widget.onClose();
-                            widget.onOpenFiles();
-                          },
-                        ),
-                        ListTile(
-                          minTileHeight: 44,
-                          visualDensity: VisualDensity(vertical: -3),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: OchatSpace.x4,
-                          ),
-                          minLeadingWidth: 40,
-                          horizontalTitleGap: 0,
-                          leading: SizedBox(
-                            width: 40,
-                            child: Align(
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.settings_outlined,
-                                size: 18,
-                                color: context.colors.secondaryText,
+                        for (final channel in directory.directChannels)
+                          ListTile(
+                            minTileHeight: 46,
+                            visualDensity: VisualDensity(vertical: -3),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: OchatSpace.x4,
+                            ),
+                            minLeadingWidth: 40,
+                            horizontalTitleGap: 0,
+                            leading: SizedBox(
+                              width: 40,
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color:
+                                        directory.onlineUsernames.contains(
+                                          channel.otherUsername,
+                                        )
+                                        ? context.colors.success
+                                        : context.colors.tertiaryText,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
                               ),
                             ),
+                            title: Text(channel.otherDisplayName),
+                            selected: channel.id == selectedId,
+                            onTap: () async {
+                              final chat = _chat;
+                              widget.onClose();
+                              await chat.selectDirectChannel(channel);
+                            },
                           ),
-                          title: Text('설정'),
-                          onTap: () {
-                            widget.onClose();
-                            widget.onOpenSettings();
-                          },
-                        ),
                       ],
-                    ),
-            ),
-          ],
-        ),
+                      Divider(),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          OchatSpace.x4,
+                          OchatSpace.x3,
+                          OchatSpace.x4,
+                          OchatSpace.x1,
+                        ),
+                        child: Text(
+                          '메뉴',
+                          style: TextStyle(color: context.colors.tertiaryText),
+                        ),
+                      ),
+                      ListTile(
+                        minTileHeight: 44,
+                        visualDensity: VisualDensity(vertical: -3),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: OchatSpace.x4,
+                        ),
+                        minLeadingWidth: 40,
+                        horizontalTitleGap: 0,
+                        leading: SizedBox(
+                          width: 40,
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.folder_outlined,
+                              size: 18,
+                              color: context.colors.secondaryText,
+                            ),
+                          ),
+                        ),
+                        title: Text('파일함'),
+                        onTap: () {
+                          widget.onClose();
+                          widget.onOpenFiles();
+                        },
+                      ),
+                      ListTile(
+                        minTileHeight: 44,
+                        visualDensity: VisualDensity(vertical: -3),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: OchatSpace.x4,
+                        ),
+                        minLeadingWidth: 40,
+                        horizontalTitleGap: 0,
+                        leading: SizedBox(
+                          width: 40,
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.settings_outlined,
+                              size: 18,
+                              color: context.colors.secondaryText,
+                            ),
+                          ),
+                        ),
+                        title: Text('설정'),
+                        onTap: () {
+                          widget.onClose();
+                          widget.onOpenSettings();
+                        },
+                      ),
+                    ],
+                  ),
+          ),
+        ],
       ),
     );
     return widget.asPage ? content : Drawer(child: content);
   }
 }
 
-class _CreateChannelSheet extends StatefulWidget {
-  const _CreateChannelSheet({
-    required this.controller,
-    required this.onCreated,
-  });
-  final ChatController controller;
+class _CreateChannelSheet extends ConsumerStatefulWidget {
+  const _CreateChannelSheet({required this.session, required this.onCreated});
+  final OchatSession session;
   final VoidCallback onCreated;
   @override
-  State<_CreateChannelSheet> createState() => _CreateChannelSheetState();
+  ConsumerState<_CreateChannelSheet> createState() =>
+      _CreateChannelSheetState();
 }
 
-class _CreateChannelSheetState extends State<_CreateChannelSheet> {
+class _CreateChannelSheetState extends ConsumerState<_CreateChannelSheet> {
+  ChatViewModel get _chat =>
+      ref.read(chatViewModelProvider(widget.session).notifier);
+
   final _name = TextEditingController();
   bool _creating = false;
   bool _private = true;
@@ -366,10 +371,7 @@ class _CreateChannelSheetState extends State<_CreateChannelSheet> {
   Future<void> _create() async {
     if (_name.text.trim().isEmpty || _creating) return;
     setState(() => _creating = true);
-    final created = await widget.controller.createChannel(
-      _name.text,
-      isPrivate: _private,
-    );
+    final created = await _chat.createChannel(_name.text, isPrivate: _private);
     if (!mounted) return;
     if (!created) {
       setState(() => _creating = false);
@@ -399,7 +401,7 @@ class _CreateChannelSheetState extends State<_CreateChannelSheet> {
           title: Text('비공개 채널'),
           subtitle: Text('초대받은 멤버만 참여할 수 있습니다.'),
           value: _private,
-          onChanged: widget.controller.canCreateChannels
+          onChanged: _chat.canCreateChannels
               ? (v) => setState(() => _private = v ?? true)
               : null,
         ),

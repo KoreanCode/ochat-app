@@ -4,14 +4,16 @@ import '../activity/attendance_page.dart';
 import '../chat/channel_settings_page.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/user_repository.dart';
 import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
 import '../../core/session/session_api.dart';
 import '../../core/widgets/profile_avatar.dart';
-import '../chat/chat_controller.dart';
 import '../chat/chat_page.dart';
+import '../chat/presentation/channel_directory_view_model.dart';
+import '../chat/presentation/chat_view_model.dart';
 import '../chat/search_page.dart';
 import 'home_dashboard.dart';
 import '../settings/settings_page.dart';
@@ -19,15 +21,17 @@ import '../todo/todo_page.dart';
 import '../files/files_page.dart';
 import '../schedule/schedule_page.dart';
 
-class HomeShell extends StatefulWidget {
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key, required this.session});
   final OchatSession session;
   @override
-  State<HomeShell> createState() => _HomeShellState();
+  ConsumerState<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  late final ChatController chat;
+class _HomeShellState extends ConsumerState<HomeShell>
+    with WidgetsBindingObserver {
+  ChatViewModel get chat =>
+      ref.read(chatViewModelProvider(widget.session).notifier);
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   int index = 0;
   bool showingSettings = false;
@@ -38,9 +42,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    chat = ChatController(widget.session)
-      ..onScheduleAlertReceived = _showScheduleAlert
-      ..start();
+    // 이 구독이 로그인 동안 채팅 Provider 둘을 살려 둔다.
+    ref.listenManual(
+      chatViewModelProvider(widget.session).select((s) => s.scheduleAlert),
+      (_, alert) {
+        if (alert != null) _showScheduleAlert(alert);
+      },
+    );
+    chat.start();
     widget.session.push.onOpenChannel = _openChatFromHome;
     widget.session.push.openPending();
     _connectionTimer = Timer.periodic(
@@ -54,7 +63,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _connectionTimer?.cancel();
     widget.session.push.onOpenChannel = null;
-    chat.dispose();
     super.dispose();
   }
 
@@ -93,10 +101,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openChatFromHome(String channelId) async {
-    final channel = chat.channels
-        .where((item) => item.id == channelId)
-        .firstOrNull;
-    final direct = chat.directChannels
+    final directory = ref.read(channelDirectoryProvider(widget.session));
+    final channel = directory.channel(channelId);
+    final direct = directory.directChannels
         .where((item) => item.id == channelId)
         .firstOrNull;
     setState(() {
@@ -120,7 +127,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         overlayPage = null;
         showingSettings = false;
       });
-    } else if (index == 2 && chat.selectedChannel != null) {
+    } else if (index == 2 &&
+        ref.read(chatViewModelProvider(widget.session)).selectedChannel !=
+            null) {
       chat.showChannelList();
     } else if (index != 0) {
       setState(() => index = 0);
@@ -136,13 +145,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       ('할 일', Icons.check_circle_outline),
       ('일정', Icons.calendar_month_outlined),
     ];
+    final selectedChannel = ref.watch(
+      chatViewModelProvider(widget.session).select((s) => s.selectedChannel),
+    );
+    final unreadTotal = ref.watch(
+      channelDirectoryProvider(widget.session).select((s) => s.unreadTotal),
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _handleSystemBack();
       },
       child: AnimatedBuilder(
-        animation: Listenable.merge([chat, widget.session]),
+        animation: widget.session,
         builder: (context, _) => Stack(
           children: [
             Scaffold(
@@ -154,7 +169,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     ? Text('일정')
                     : showingSettings
                     ? Text('설정')
-                    : index == 2 && chat.selectedChannel != null
+                    : index == 2 && selectedChannel != null
                     ? Row(
                         children: [
                           Icon(
@@ -165,7 +180,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                           SizedBox(width: OchatSpace.x2),
                           Expanded(
                             child: Text(
-                              chat.selectedChannel?.label ?? '채팅',
+                              selectedChannel.label,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 17,
@@ -185,7 +200,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                           overlayPage = null;
                         }),
                       )
-                    : index == 2 && chat.selectedChannel != null
+                    : index == 2 && selectedChannel != null
                     ? Builder(
                         builder: (context) => IconButton(
                           icon: Icon(Icons.arrow_back),
@@ -220,7 +235,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   if (overlayPage == null &&
                       !showingSettings &&
                       index == 2 &&
-                      chat.selectedChannel != null) ...[
+                      selectedChannel != null) ...[
                     IconButton(
                       icon: Icon(Icons.search),
                       tooltip: '채팅 검색',
@@ -228,7 +243,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                         context,
                         MaterialPageRoute<void>(
                           builder: (_) => SearchPage(
-                            chat: chat,
+                            session: widget.session,
                             onOpenChannel: _openChatFromHome,
                           ),
                         ),
@@ -237,13 +252,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     IconButton(
                       icon: Icon(Icons.group_outlined),
                       tooltip: '참여자',
-                      onPressed: () => chat.selectedChannel?.isPrivate == true
+                      onPressed: () => selectedChannel.isPrivate
                           ? Navigator.push(
                               context,
                               MaterialPageRoute<void>(
                                 builder: (_) => ChannelSettingsPage(
-                                  chat: chat,
-                                  channel: chat.selectedChannel!,
+                                  session: widget.session,
+                                  channel: selectedChannel,
                                 ),
                               ),
                             )
@@ -252,14 +267,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     PopupMenuButton<String>(
                       tooltip: '채팅 메뉴',
                       onSelected: (action) {
-                        if (action == 'settings' &&
-                            chat.selectedChannel != null) {
+                        if (action == 'settings') {
                           Navigator.push(
                             context,
                             MaterialPageRoute<void>(
                               builder: (_) => ChannelSettingsPage(
-                                chat: chat,
-                                channel: chat.selectedChannel!,
+                                session: widget.session,
+                                channel: selectedChannel,
                               ),
                             ),
                           );
@@ -274,11 +288,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               ),
               onDrawerChanged: (open) {
                 if (open) chat.setViewportAtLatest(false);
-                chat.notifyListeners();
+                // 서랍이 닫힌 뒤 ChatPage를 다시 그려야 읽음 처리가 다시 시작된다.
+                setState(() {});
               },
               drawer: overlayPage == null && !showingSettings
                   ? ChannelDrawer(
-                      controller: chat,
+                      session: widget.session,
                       onClose: () {
                         Navigator.pop(context);
                         setState(() => index = 2);
@@ -298,7 +313,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   : overlayPage == 'schedules'
                   ? SchedulePage(
                       session: widget.session,
-                      chat: chat,
                       onOpenChannel: _openChatFromHome,
                     )
                   : showingSettings
@@ -306,31 +320,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   : switch (index) {
                       0 => HomeDashboard(
                         session: widget.session,
-                        chat: chat,
                         onOpenChannel: _openChatFromHome,
                         onOpenTodo: () => setState(() => index = 3),
                         onOpenSchedule: () => setState(() => index = 4),
                       ),
                       1 => AttendancePage(session: widget.session),
                       2 =>
-                        chat.selectedChannel == null
+                        selectedChannel == null
                             ? ChannelDrawer(
                                 asPage: true,
-                                controller: chat,
+                                session: widget.session,
                                 onClose: () {},
                                 onOpenSettings: () =>
                                     setState(() => showingSettings = true),
                                 onOpenFiles: () =>
                                     setState(() => overlayPage = 'files'),
                               )
-                            : ChatPage(
-                                controller: chat,
-                                session: widget.session,
-                              ),
+                            : ChatPage(session: widget.session),
                       3 => TodoPage(session: widget.session),
                       4 => SchedulePage(
                         session: widget.session,
-                        chat: chat,
                         onOpenChannel: _openChatFromHome,
                       ),
                       _ => Center(
@@ -342,7 +351,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     },
               bottomNavigationBar:
                   index == 2 &&
-                      chat.selectedChannel != null &&
+                      selectedChannel != null &&
                       !showingSettings &&
                       overlayPage == null
                   ? null
@@ -363,21 +372,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                           NavigationDestination(
                             icon: _TabIconWithBadge(
                               icon: tab.$2,
-                              count: tab.$1 == '채팅'
-                                  ? chat.unreadChannelCounts.values.fold<int>(
-                                      0,
-                                      (a, b) => a + b,
-                                    )
-                                  : 0,
+                              count: tab.$1 == '채팅' ? unreadTotal : 0,
                             ),
                             selectedIcon: _TabBounceIcon(
                               icon: _selectedTabIcon(tab.$1),
-                              badgeCount: tab.$1 == '채팅'
-                                  ? chat.unreadChannelCounts.values.fold<int>(
-                                      0,
-                                      (a, b) => a + b,
-                                    )
-                                  : 0,
+                              badgeCount: tab.$1 == '채팅' ? unreadTotal : 0,
                               key: ValueKey(tab.$1),
                             ),
                             label: tab.$1,
@@ -468,7 +467,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       child: SizedBox(
         height: 420,
         child: FutureBuilder<List<OchatUser>>(
-          future: chat.participants(),
+          future: ref
+              .read(channelDirectoryProvider(widget.session).notifier)
+              .refreshUsers(),
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
               return const OchatLoading();

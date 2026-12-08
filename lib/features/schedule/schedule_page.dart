@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/ochat_ui.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/session/ochat_session.dart';
-import '../chat/chat_controller.dart';
 import 'presentation/schedule_view_model.dart';
 import 'schedule_editor.dart';
 
@@ -12,12 +11,10 @@ class SchedulePage extends ConsumerStatefulWidget {
   const SchedulePage({
     super.key,
     required this.session,
-    required this.chat,
     required this.onOpenChannel,
   });
   final Future<void> Function(String) onOpenChannel;
   final OchatSession session;
-  final ChatController chat;
 
   @override
   ConsumerState<SchedulePage> createState() => _SchedulePageState();
@@ -33,7 +30,6 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
     context,
     builder: (_) => ScheduleEditor(
       session: widget.session,
-      chat: widget.chat,
       item: item,
       initialDate: _state.selected,
     ),

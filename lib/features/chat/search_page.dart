@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/ochat_models.dart';
 import '../../core/ochat_ui.dart';
-import 'chat_controller.dart';
+import '../../core/session/ochat_session.dart';
+import 'presentation/chat_view_model.dart';
 import 'presentation/search_view_model.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({
     super.key,
-    required this.chat,
+    required this.session,
     required this.onOpenChannel,
   });
-  final ChatController chat;
+  final OchatSession session;
   final Future<void> Function(String) onOpenChannel;
   @override
   ConsumerState<SearchPage> createState() => _SearchPageState();
@@ -25,6 +26,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     input.dispose();
     super.dispose();
   }
+
+  // 채팅 상태는 구독하지 않고 필요할 때 읽는다.
+  OchatChannel? get _currentChannel =>
+      ref.read(chatViewModelProvider(widget.session)).selectedChannel;
 
   Future<void> open(SearchViewModel model, OchatMessage message) async {
     final messages = await model.contextOf(message);
@@ -44,10 +49,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 ),
               TextButton(
                 onPressed: () async {
+                  // 아래 두 pop으로 이 화면이 닫히므로 ref는 그 전에 읽는다.
+                  final chat = ref.read(
+                    chatViewModelProvider(widget.session).notifier,
+                  );
                   Navigator.pop(context);
                   Navigator.pop(this.context);
                   await widget.onOpenChannel(message.channelId);
-                  await widget.chat.openMessageContext(message);
+                  await chat.openMessageContext(message);
                 },
                 child: const Text('채널 열기'),
               ),
@@ -60,12 +69,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = searchViewModelProvider(widget.chat.session);
+    final provider = searchViewModelProvider(widget.session);
     final state = ref.watch(provider);
     final model = ref.read(provider.notifier);
     listenForError(context, ref, provider, (s) => s.error, model.clearError);
-    final current = widget.chat.selectedChannel;
-    void search() => model.search(input.text, currentChannelId: current?.id);
+    final current = _currentChannel;
+    void search() =>
+        model.search(input.text, currentChannelId: _currentChannel?.id);
     return Scaffold(
       appBar: AppBar(title: const Text('메시지 검색')),
       body: Column(

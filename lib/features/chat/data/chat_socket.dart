@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../core/models/ochat_models.dart';
 
@@ -43,6 +44,18 @@ class SendAck {
   final OchatMessage? message;
   final String? error;
 }
+
+typedef ChatSocketFactory =
+    ChatSocket Function({
+      required String serverUrl,
+      required String? cookie,
+      required ChatSocketListener listener,
+    });
+
+/// 테스트에서 가짜 소켓으로 바꿔 끼울 수 있게 생성 지점을 Provider로 둔다.
+final chatSocketFactoryProvider = Provider<ChatSocketFactory>(
+  (ref) => ChatSocket.new,
+);
 
 /// 로그인 세션 하나가 쓰는 Socket.IO 연결.
 class ChatSocket {
