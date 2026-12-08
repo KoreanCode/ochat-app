@@ -66,6 +66,9 @@ class ChatSocket {
   }) : _socket = io.io(serverUrl, <String, dynamic>{
          'path': '/socket.io',
          'transports': ['websocket'],
+         // 라이브러리는 서버 주소별로 연결을 재사용하며 첫 연결의 쿠키를 계속 쓴다.
+         // 다시 로그인한 세션이 이전 쿠키로 붙지 않도록 항상 새 연결을 만든다.
+         'forceNew': true,
          'autoConnect': true,
          'reconnection': true,
          if (cookie != null) 'extraHeaders': {'Cookie': cookie},
