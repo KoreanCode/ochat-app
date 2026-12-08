@@ -3,12 +3,18 @@ import UIKit
 import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var pushChannel: FlutterMethodChannel?
   private var pendingChannel: String?
   override func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    if let registrar = registrar(forPlugin: "OchatPush") {
+    UNUserNotificationCenter.current().delegate = self
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+  // UIScene 수명 주기에서는 엔진이 준비된 뒤에 플러그인과 채널을 등록한다.
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let application = UIApplication.shared
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "OchatPush") {
       pushChannel = FlutterMethodChannel(name: "ochat/push", binaryMessenger: registrar.messenger())
       pushChannel?.setMethodCallHandler { call, result in
         if call.method == "pending" { result(self.pendingChannel); self.pendingChannel = nil; return }
@@ -22,8 +28,6 @@ import UserNotifications
         }
       }
     }
-    UNUserNotificationCenter.current().delegate = self
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
   override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
     let token = deviceToken.map { String(format: "%02x", $0) }.joined()
